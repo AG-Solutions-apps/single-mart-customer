@@ -28,9 +28,10 @@ class ECommerceHomeScreen extends StatefulWidget {
   State<ECommerceHomeScreen> createState() => _ECommerceHomeScreenState();
 }
 
-class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTickerProviderStateMixin {
+class _ECommerceHomeScreenState extends State<ECommerceHomeScreen>
+    with SingleTickerProviderStateMixin {
   bool _isLoading = true;
-  
+
   // Animation Controllers
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
@@ -76,7 +77,8 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   String _searchQuery = '';
 
   // Newsletter
-  final TextEditingController _newsletterEmailController = TextEditingController();
+  final TextEditingController _newsletterEmailController =
+      TextEditingController();
   bool _isSubscribing = false;
   OverlayEntry? _searchOverlayEntry;
   final LayerLink _searchLayerLink = LayerLink();
@@ -94,9 +96,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   bool _isBestSellerLoading = true;
 
   // Image URLs
-  String _baseNoImageUrl = 'https://agsdemo.in/singlemartapi/public/assets/images/no_image.jpg';
-  String _baseProductImageUrl = 'https://agsdemo.in/singlemartapi/public/assets/images/product_images/';
-  String _baseProductVariantImageUrl = 'https://agsdemo.in/singlemartapi/public/assets/images/product_variant_images/';
+  String _baseNoImageUrl = '';
+  String _baseProductImageUrl = '';
+  String _baseProductVariantImageUrl = '';
+  String _baseCategoryImageUrl = '';
+  String _baseBannerImageUrl = '';
+  String _baseBrandImageUrl = '';
+  String _baseUserImageUrl = '';
 
   @override
   void initState() {
@@ -174,12 +180,26 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   Future<void> _loadSession() async {
     final prefs = await SharedPreferences.getInstance();
     _baseNoImageUrl = prefs.getString('base_no_image_url') ?? _baseNoImageUrl;
-    _baseProductImageUrl = prefs.getString('base_product_image_url') ?? _baseProductImageUrl;
-    _baseProductVariantImageUrl = prefs.getString('base_product_variant_image_url') ?? _baseProductVariantImageUrl;
-    
+    _baseProductImageUrl =
+        prefs.getString('base_product_image_url') ?? _baseProductImageUrl;
+    _baseProductVariantImageUrl =
+        prefs.getString('base_product_variant_image_url') ??
+        _baseProductVariantImageUrl;
+    _baseCategoryImageUrl =
+        prefs.getString('base_category_image_url') ?? _baseCategoryImageUrl;
+    _baseBannerImageUrl =
+        prefs.getString('base_banner_image_url') ?? _baseBannerImageUrl;
+    _baseBrandImageUrl =
+        prefs.getString('base_brand_image_url') ?? _baseBrandImageUrl;
+    _baseUserImageUrl =
+        prefs.getString('base_user_image_url') ?? _baseUserImageUrl;
+
     final token = prefs.getString('auth_token');
     final userDataStr = prefs.getString('user_data');
-    if (token != null && token.isNotEmpty && userDataStr != null && userDataStr.isNotEmpty) {
+    if (token != null &&
+        token.isNotEmpty &&
+        userDataStr != null &&
+        userDataStr.isNotEmpty) {
       setState(() {
         _isLoggedIn = true;
         _authToken = token;
@@ -192,14 +212,17 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   Future<void> _refreshProfileFromServerSilent() async {
     if (_authToken == null || _userData == null) return;
     try {
-      final vendorId = _userData!['id'] is int ? _userData!['id'] : int.tryParse(_userData!['id']?.toString() ?? '0') ?? 0;
+      final vendorId = _userData!['id'] is int
+          ? _userData!['id']
+          : int.tryParse(_userData!['id']?.toString() ?? '0') ?? 0;
       final response = await ApiService.fetchVendor(vendorId, _authToken!);
       if (response.statusCode == 200) {
         final resData = json.decode(response.body);
         final profileData = resData['data'];
         if (profileData != null) {
           final parsedProfile = Map<String, dynamic>.from(profileData);
-          final addressList = parsedProfile['addresses'] ?? parsedProfile['address'];
+          final addressList =
+              parsedProfile['addresses'] ?? parsedProfile['address'];
           if (addressList != null) {
             parsedProfile['addresses'] = addressList;
             parsedProfile['address'] = addressList;
@@ -230,48 +253,41 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
       if (responses[0].statusCode == 200) {
         final catBody = json.decode(responses[0].body);
+        await _applyImageUrls(catBody, prefs);
         _categories = catBody['data'] ?? [];
       }
       if (responses[1].statusCode == 200) {
         final subBody = json.decode(responses[1].body);
+        await _applyImageUrls(subBody, prefs);
         _subcategories = subBody['data'] ?? [];
       }
       if (responses[2].statusCode == 200) {
         final brandBody = json.decode(responses[2].body);
+        await _applyImageUrls(brandBody, prefs);
         _brands = brandBody['data'] ?? [];
       }
       if (responses[3].statusCode == 200) {
         final prodBody = json.decode(responses[3].body);
+        await _applyImageUrls(prodBody, prefs);
         final loadedProds = prodBody['data'] ?? [];
-        final imageUrls = prodBody['image_url'] ?? [];
-        
-        for (var item in imageUrls) {
-          final imageFor = item['image_for']?.toString();
-          final url = item['image_url']?.toString();
-          if (imageFor != null && url != null) {
-            if (imageFor == 'No Image') {
-              await prefs.setString('base_no_image_url', url);
-              _baseNoImageUrl = url;
-            } else if (imageFor == 'Product') {
-              await prefs.setString('base_product_image_url', url);
-              _baseProductImageUrl = url;
-            } else if (imageFor == 'Product Variant') {
-              await prefs.setString('base_product_variant_image_url', url);
-              _baseProductVariantImageUrl = url;
-            }
-          }
-        }
-
         _allProducts = loadedProds.map((p) {
           final itemMap = Map<String, dynamic>.from(p);
-          final hasVariants = (p['has_variants'] == 1 || p['has_variants'] == '1') &&
-              p['variants'] != null && (p['variants'] as List).isNotEmpty;
+          final hasVariants =
+              (p['has_variants'] == 1 || p['has_variants'] == '1') &&
+              p['variants'] != null &&
+              (p['variants'] as List).isNotEmpty;
 
           double pPrice = 0.0, pOriginalPrice = 0.0;
           if (hasVariants) {
             final firstVar = (p['variants'] as List).first;
-            final discPrice = double.tryParse(firstVar['product_discount_price']?.toString() ?? '') ?? 0.0;
-            final regPrice = double.tryParse(firstVar['product_price']?.toString() ?? '') ?? 0.0;
+            final discPrice =
+                double.tryParse(
+                  firstVar['product_discount_price']?.toString() ?? '',
+                ) ??
+                0.0;
+            final regPrice =
+                double.tryParse(firstVar['product_price']?.toString() ?? '') ??
+                0.0;
             if (discPrice > 0 && discPrice < regPrice) {
               pPrice = discPrice;
               pOriginalPrice = regPrice;
@@ -280,8 +296,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               pOriginalPrice = (regPrice > pPrice) ? regPrice : 0.0;
             }
           } else {
-            final discPrice = double.tryParse(p['product_discount_price']?.toString() ?? '') ?? 0.0;
-            final regPrice = double.tryParse(p['product_price']?.toString() ?? '') ?? 0.0;
+            final discPrice =
+                double.tryParse(
+                  p['product_discount_price']?.toString() ?? '',
+                ) ??
+                0.0;
+            final regPrice =
+                double.tryParse(p['product_price']?.toString() ?? '') ?? 0.0;
             if (discPrice > 0 && discPrice < regPrice) {
               pPrice = discPrice;
               pOriginalPrice = regPrice;
@@ -306,6 +327,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       }
       if (responses[4].statusCode == 200) {
         final decoded = json.decode(responses[4].body);
+        await _applyImageUrls(decoded, prefs);
         final allBanners = decoded['data'] ?? [];
         _banners = allBanners.where((b) {
           final type = b['banner_type']?.toString().toLowerCase();
@@ -328,14 +350,89 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     }
   }
 
+  /// Stores image base URLs returned by the API. No image directory is hardcoded
+  /// in this screen; the API is the source of truth for all image locations.
+  Future<void> _applyImageUrls(dynamic body, SharedPreferences prefs) async {
+    final imageUrls = body is Map<String, dynamic> ? body['image_url'] : null;
+    if (imageUrls is! List) return;
+
+    for (final item in imageUrls) {
+      if (item is! Map) continue;
+      final imageFor = item['image_for']?.toString().toLowerCase();
+      final url = _normalizeApiImageUrl(item['image_url']?.toString() ?? '');
+      if (imageFor == null || url.isEmpty) continue;
+
+      String? preferenceKey;
+      void setValue(void Function(String) setter) {
+        setter(url);
+      }
+
+      switch (imageFor) {
+        case 'no image':
+          preferenceKey = 'base_no_image_url';
+          setValue((value) => _baseNoImageUrl = value);
+          break;
+        case 'product':
+          preferenceKey = 'base_product_image_url';
+          setValue((value) => _baseProductImageUrl = value);
+          break;
+        case 'product variant':
+          preferenceKey = 'base_product_variant_image_url';
+          setValue((value) => _baseProductVariantImageUrl = value);
+          break;
+        case 'category':
+          preferenceKey = 'base_category_image_url';
+          setValue((value) => _baseCategoryImageUrl = value);
+          break;
+        case 'banner':
+          preferenceKey = 'base_banner_image_url';
+          setValue((value) => _baseBannerImageUrl = value);
+          break;
+        case 'user':
+          preferenceKey = 'base_user_image_url';
+          setValue((value) => _baseUserImageUrl = value);
+          break;
+        case 'brand':
+          preferenceKey = 'base_brand_image_url';
+          setValue((value) => _baseBrandImageUrl = value);
+          break;
+      }
+
+      if (preferenceKey != null) {
+        await prefs.setString(preferenceKey, url);
+      }
+    }
+  }
+
+  String _imageUrl(String baseUrl, dynamic image) {
+    final value = image?.toString().trim() ?? '';
+    if (value.isEmpty) return _baseNoImageUrl;
+    if (value.startsWith('http://') || value.startsWith('https://')) {
+      return _normalizeApiImageUrl(value);
+    }
+    if (baseUrl.isEmpty) return _baseNoImageUrl;
+    return '${baseUrl.endsWith('/') ? baseUrl : '$baseUrl/'}$value';
+  }
+
+  String _normalizeApiImageUrl(String value) {
+    final imageUri = Uri.tryParse(value.trim());
+    final apiUri = Uri.tryParse(ApiService.baseUrl);
+    if (imageUri == null || apiUri == null || !imageUri.hasScheme) {
+      return value.trim();
+    }
+    return imageUri.replace(scheme: apiUri.scheme).toString();
+  }
+
   Future<void> _loadCart() async {
     try {
       final cartStr = await CartManager.getCartData();
       if (cartStr != null && cartStr.isNotEmpty) {
         final parsed = json.decode(cartStr);
-        setState(() => _cartItems = List<Map<String, dynamic>>.from(
-          parsed.map((item) => Map<String, dynamic>.from(item))
-        ));
+        setState(
+          () => _cartItems = List<Map<String, dynamic>>.from(
+            parsed.map((item) => Map<String, dynamic>.from(item)),
+          ),
+        );
       }
     } catch (e) {
       debugPrint("Error loading cart: $e");
@@ -349,14 +446,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       if (response.statusCode == 200) {
         final body = json.decode(response.body);
         final data = body['data'] ?? [];
-        final imageUrls = body['image_url'] ?? [];
-
-        String productImgUrl = _baseProductImageUrl;
-        String noImgUrl = _baseNoImageUrl;
-        for (var item in imageUrls) {
-          if (item['image_for'] == 'Product') productImgUrl = item['image_url'] ?? productImgUrl;
-          if (item['image_for'] == 'No Image') noImgUrl = item['image_url'] ?? noImgUrl;
-        }
+        await _applyImageUrls(body, await SharedPreferences.getInstance());
 
         setState(() {
           _bestSellerProducts = data;
@@ -378,7 +468,8 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     _bannerTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
       if (_banners.length < 2) return;
       if (_desktopBannerController.hasClients) {
-        final nextDesktop = (_desktopBannerController.page?.toInt() ?? _kBannerLoopOffset) + 1;
+        final nextDesktop =
+            (_desktopBannerController.page?.toInt() ?? _kBannerLoopOffset) + 1;
         _desktopBannerController.animateToPage(
           nextDesktop,
           duration: const Duration(milliseconds: 700),
@@ -410,8 +501,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         final currentScroll = controller.offset;
         final viewportWidth = controller.position.viewportDimension;
         final spacing = 16.0;
-        final itemWidth = isDesktop ? (viewportWidth - (2 * spacing)) / 3 : viewportWidth;
-        
+        final itemWidth = isDesktop
+            ? (viewportWidth - (2 * spacing)) / 3
+            : viewportWidth;
+
         double targetScroll = currentScroll + itemWidth + spacing;
         controller.animateTo(
           targetScroll,
@@ -424,11 +517,16 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   void _startCategoryAutoScroll(int catId) {
     _categoryScrollTimers[catId]?.cancel();
-    _categoryScrollTimers[catId] = Timer.periodic(const Duration(seconds: 4), (timer) {
+    _categoryScrollTimers[catId] = Timer.periodic(const Duration(seconds: 4), (
+      timer,
+    ) {
       if (_categoriesHovered[catId] == true) return;
       final controller = _categoryScrollControllers[catId];
       if (controller != null && controller.hasClients) {
-        final List<dynamic> catProducts = _allProducts.where((p) => p['category_id'] == catId).take(15).toList();
+        final List<dynamic> catProducts = _allProducts
+            .where((p) => p['category_id'] == catId)
+            .take(15)
+            .toList();
         if (catProducts.length <= 3) return;
 
         final currentScroll = controller.offset;
@@ -453,7 +551,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           ? _bestSellerProducts
           : _bestSellerProducts.where((item) {
               final product = item['product'];
-              return product != null && product['product_category_id'] == _bestSellerSelectedCategoryId;
+              return product != null &&
+                  product['product_category_id'] ==
+                      _bestSellerSelectedCategoryId;
             }).toList();
 
       if (filteredBestSellers.length <= limit) return;
@@ -497,14 +597,17 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   // ==================== CART OPERATIONS ====================
 
-  Future<void> _addToCartDirect(Map<String, dynamic> product, Map<String, dynamic>? selectedVariant) async {
+  Future<void> _addToCartDirect(
+    Map<String, dynamic> product,
+    Map<String, dynamic>? selectedVariant,
+  ) async {
     try {
       final cartStr = await CartManager.getCartData();
       List<Map<String, dynamic>> currentCart = [];
       if (cartStr != null && cartStr.isNotEmpty) {
         final parsed = json.decode(cartStr);
         currentCart = List<Map<String, dynamic>>.from(
-          parsed.map((item) => Map<String, dynamic>.from(item))
+          parsed.map((item) => Map<String, dynamic>.from(item)),
         );
       }
 
@@ -519,7 +622,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       }
 
       Map<String, dynamic>? resolvedVariant = selectedVariant;
-      if (resolvedVariant == null && (targetProduct['has_variants'] == 1 || targetProduct['has_variants'] == '1')) {
+      if (resolvedVariant == null &&
+          (targetProduct['has_variants'] == 1 ||
+              targetProduct['has_variants'] == '1')) {
         final List<dynamic>? variants = targetProduct['variants'];
         if (variants != null && variants.isNotEmpty) {
           resolvedVariant = Map<String, dynamic>.from(variants[0]);
@@ -527,25 +632,50 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       }
 
       final discP = resolvedVariant != null
-          ? (double.tryParse(resolvedVariant['product_discount_price']?.toString() ?? '') ?? 0.0)
-          : (double.tryParse(targetProduct['product_discount_price']?.toString() ?? '') ?? 0.0);
+          ? (double.tryParse(
+                  resolvedVariant['product_discount_price']?.toString() ?? '',
+                ) ??
+                0.0)
+          : (double.tryParse(
+                  targetProduct['product_discount_price']?.toString() ?? '',
+                ) ??
+                0.0);
       final regP = resolvedVariant != null
-          ? (double.tryParse(resolvedVariant['product_price']?.toString() ?? '') ?? 0.0)
-          : (double.tryParse(targetProduct['product_price']?.toString() ?? '') ?? 0.0);
+          ? (double.tryParse(
+                  resolvedVariant['product_price']?.toString() ?? '',
+                ) ??
+                0.0)
+          : (double.tryParse(
+                  targetProduct['product_price']?.toString() ?? '',
+                ) ??
+                0.0);
 
-      final price = (discP > 0) ? discP : (regP > 0 ? regP : double.tryParse(targetProduct['price']?.toString() ?? '') ?? 0.0);
-      final originalPrice = (discP > 0 && regP > discP) ? regP : (regP > price ? regP : 0.0);
+      final price = (discP > 0)
+          ? discP
+          : (regP > 0
+                ? regP
+                : double.tryParse(targetProduct['price']?.toString() ?? '') ??
+                      0.0);
+      final originalPrice = (discP > 0 && regP > discP)
+          ? regP
+          : (regP > price ? regP : 0.0);
 
       String? productImg;
-      if (resolvedVariant != null && resolvedVariant['images'] != null && (resolvedVariant['images'] as List).isNotEmpty) {
-        productImg = resolvedVariant['images'][0]['product_variant_images']?.toString();
-      } else if (targetProduct['images'] != null && (targetProduct['images'] as List).isNotEmpty) {
+      if (resolvedVariant != null &&
+          resolvedVariant['images'] != null &&
+          (resolvedVariant['images'] as List).isNotEmpty) {
+        productImg = resolvedVariant['images'][0]['product_variant_images']
+            ?.toString();
+      } else if (targetProduct['images'] != null &&
+          (targetProduct['images'] as List).isNotEmpty) {
         productImg = targetProduct['images'][0]['product_images']?.toString();
       }
 
       String variantAttrStr = '';
       if (resolvedVariant != null) {
-        final attrs = resolvedVariant['attributes'] ?? resolvedVariant['attribute_values'];
+        final attrs =
+            resolvedVariant['attributes'] ??
+            resolvedVariant['attribute_values'];
         if (attrs != null && attrs.isNotEmpty) {
           final attrTexts = <String>[];
           for (var attr in attrs) {
@@ -556,35 +686,56 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         }
       }
 
-      final varId = resolvedVariant != null ? int.tryParse(resolvedVariant['id']?.toString() ?? '') : null;
-      final cartMatchId = varId != null ? "${targetProduct['id']}_v$varId" : "${targetProduct['id']}";
+      final varId = resolvedVariant != null
+          ? int.tryParse(resolvedVariant['id']?.toString() ?? '')
+          : null;
+      final cartMatchId = varId != null
+          ? "${targetProduct['id']}_v$varId"
+          : "${targetProduct['id']}";
 
       final existingIndex = currentCart.indexWhere((item) {
-        if (item['cart_item_id'] != null) return item['cart_item_id'].toString() == cartMatchId;
-        if (varId != null) return item['id'] == targetProduct['id'] && item['variant_id'] == varId;
+        if (item['cart_item_id'] != null)
+          return item['cart_item_id'].toString() == cartMatchId;
+        if (varId != null)
+          return item['id'] == targetProduct['id'] &&
+              item['variant_id'] == varId;
         return item['id'] == targetProduct['id'] && item['variant_id'] == null;
       });
 
       if (existingIndex != -1) {
-        currentCart[existingIndex]['quantity'] = (currentCart[existingIndex]['quantity'] ?? 1) + 1;
+        currentCart[existingIndex]['quantity'] =
+            (currentCart[existingIndex]['quantity'] ?? 1) + 1;
       } else {
         currentCart.add({
           "cart_item_id": cartMatchId,
           "id": targetProduct['id'],
           "variant_id": varId,
-          "product_sku": resolvedVariant?['product_sku'] ?? targetProduct['product_sku'],
-          "variant_attributes": variantAttrStr.isNotEmpty ? variantAttrStr : null,
+          "product_sku":
+              resolvedVariant?['product_sku'] ?? targetProduct['product_sku'],
+          "variant_attributes": variantAttrStr.isNotEmpty
+              ? variantAttrStr
+              : null,
           "is_variant": resolvedVariant != null,
-          "name": targetProduct['product_name'] ?? targetProduct['name'] ?? 'Product',
+          "name":
+              targetProduct['product_name'] ??
+              targetProduct['name'] ??
+              'Product',
           "price": price,
           "original_price": originalPrice,
           "product_price": regP > 0 ? regP : originalPrice,
-          "desc": targetProduct['product_short_description'] ?? targetProduct['desc'] ?? '',
-          "image": targetProduct['categories_name'] ?? targetProduct['image'] ?? 'Products',
+          "desc":
+              targetProduct['product_short_description'] ??
+              targetProduct['desc'] ??
+              '',
+          "image":
+              targetProduct['categories_name'] ??
+              targetProduct['image'] ??
+              'Products',
           "quantity": 1,
           "product_vendor_id": targetProduct['product_vendor_id'],
           "created_by": targetProduct['created_by'],
-          "vendor_id": targetProduct['vendor_id'] ?? targetProduct['created_by'],
+          "vendor_id":
+              targetProduct['vendor_id'] ?? targetProduct['created_by'],
           "product_image": productImg,
         });
       }
@@ -593,7 +744,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       _loadCart();
 
       if (mounted) {
-        ShowSnackBar.show(context, "${targetProduct['product_name'] ?? targetProduct['name'] ?? 'Product'} added to cart!");
+        ShowSnackBar.show(
+          context,
+          "${targetProduct['product_name'] ?? targetProduct['name'] ?? 'Product'} added to cart!",
+        );
       }
     } catch (e) {
       debugPrint("Error adding to cart: $e");
@@ -619,17 +773,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   // ==================== UI HELPERS ====================
 
   String _getCategoryImage(dynamic categoriesImage) {
-    if (categoriesImage == null || categoriesImage.toString().isEmpty) {
-      return 'https://agsdemo.in/singlemartapi/public/assets/images/no_image.jpg';
-    }
-    return 'https://agsdemo.in/singlemartapi/public/assets/images/category_images/${categoriesImage.toString()}';
+    return _imageUrl(_baseCategoryImageUrl, categoriesImage);
   }
 
   String _getBannerImage(dynamic bannerImage) {
-    if (bannerImage == null || bannerImage.toString().isEmpty) {
-      return 'https://agsdemo.in/singlemartapi/public/assets/images/no_image.jpg';
-    }
-    return 'https://agsdemo.in/singlemartapi/public/assets/images/banner_images/${bannerImage.toString()}';
+    return _imageUrl(_baseBannerImageUrl, bannerImage);
   }
 
   Future<void> _launchUrl(String urlString) async {
@@ -645,19 +793,30 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   IconData _getCategoryIcon(String categoryName) {
     final name = categoryName.toLowerCase();
-    if (name.contains('electronics') || name.contains('mobile') || name.contains('laptop') || name.contains('watch')) {
+    if (name.contains('electronics') ||
+        name.contains('mobile') ||
+        name.contains('laptop') ||
+        name.contains('watch')) {
       return Icons.electrical_services;
     }
-    if (name.contains('fashion') || name.contains('accessories') || name.contains('clothing')) {
+    if (name.contains('fashion') ||
+        name.contains('accessories') ||
+        name.contains('clothing')) {
       return Icons.checkroom;
     }
-    if (name.contains('home') || name.contains('kitchen') || name.contains('appliance')) {
+    if (name.contains('home') ||
+        name.contains('kitchen') ||
+        name.contains('appliance')) {
       return Icons.kitchen;
     }
-    if (name.contains('beauty') || name.contains('care') || name.contains('skincare')) {
+    if (name.contains('beauty') ||
+        name.contains('care') ||
+        name.contains('skincare')) {
       return Icons.brush;
     }
-    if (name.contains('sports') || name.contains('fitness') || name.contains('gym')) {
+    if (name.contains('sports') ||
+        name.contains('fitness') ||
+        name.contains('gym')) {
       return Icons.sports_soccer;
     }
     return Icons.category;
@@ -674,7 +833,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     final id = int.tryParse(brandId.toString());
     if (id == null) return '';
     final brand = _brands.firstWhere((b) => b['id'] == id, orElse: () => null);
-    return brand != null ? (brand['brand_name'] ?? brand['brands_name'] ?? '') : '';
+    return brand != null
+        ? (brand['brand_name'] ?? brand['brands_name'] ?? '')
+        : '';
   }
 
   // ==================== MEGA MENU ====================
@@ -694,7 +855,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   }
 
   List<dynamic> _getProductsByCategoryId(int categoryId) {
-    return _allProducts.where((p) => p['category_id'] == categoryId).take(5).toList();
+    return _allProducts
+        .where((p) => p['category_id'] == categoryId)
+        .take(5)
+        .toList();
   }
 
   Widget _buildMegaMenuOverlay(ThemeData theme, int activeId) {
@@ -702,9 +866,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       (c) => c['id'] == activeId,
       orElse: () => null,
     );
-    
-    final catName = catDetails != null ? (catDetails['categories_name'] ?? 'Category') : 'Category';
-    final catImage = catDetails != null ? _getCategoryImage(catDetails['categories_image']) : _baseNoImageUrl;
+
+    final catName = catDetails != null
+        ? (catDetails['categories_name'] ?? 'Category')
+        : 'Category';
+    final catImage = catDetails != null
+        ? _getCategoryImage(catDetails['categories_image'])
+        : _baseNoImageUrl;
     final catProducts = _getProductsByCategoryId(activeId);
 
     return Center(
@@ -737,9 +905,19 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.shopping_bag_outlined, size: 32, color: theme.colorScheme.primary.withOpacity(0.3)),
+                          Icon(
+                            Icons.shopping_bag_outlined,
+                            size: 32,
+                            color: theme.colorScheme.primary.withOpacity(0.3),
+                          ),
                           const SizedBox(height: 8),
-                          const Text('No products available.', style: TextStyle(color: AppColors.textLight, fontSize: 12)),
+                          const Text(
+                            'No products available.',
+                            style: TextStyle(
+                              color: AppColors.textLight,
+                              fontSize: 12,
+                            ),
+                          ),
                         ],
                       ),
                     )
@@ -760,12 +938,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                           Expanded(
                             child: GridView.builder(
                               physics: const NeverScrollableScrollPhysics(),
-                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 5,
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 8,
-                                childAspectRatio: 0.6,
-                              ),
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 5,
+                                    crossAxisSpacing: 8,
+                                    mainAxisSpacing: 8,
+                                    childAspectRatio: 0.6,
+                                  ),
                               itemCount: catProducts.length,
                               itemBuilder: (context, idx) {
                                 final p = catProducts[idx];
@@ -777,7 +956,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       ),
                     ),
             ),
-            
+
             // Category Banner
             Container(
               width: 200,
@@ -796,7 +975,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       cacheWidth: 300,
                       errorBuilder: (c, e, s) => Container(
                         color: theme.colorScheme.primary.withOpacity(0.08),
-                        child: Icon(Icons.broken_image, size: 32, color: theme.colorScheme.primary),
+                        child: Icon(
+                          Icons.broken_image,
+                          size: 32,
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
                     ),
                   ),
@@ -836,7 +1019,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                         ),
                         const SizedBox(height: 10),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(6),
@@ -844,9 +1030,20 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: const [
-                              Text('View All', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10, color: Colors.black87)),
+                              Text(
+                                'View All',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 10,
+                                  color: Colors.black87,
+                                ),
+                              ),
                               SizedBox(width: 4),
-                              Icon(Icons.arrow_forward_rounded, size: 12, color: Colors.black87),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 12,
+                                color: Colors.black87,
+                              ),
                             ],
                           ),
                         ),
@@ -863,7 +1060,8 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   }
 
   Widget _buildMegaMenuItem(dynamic prod, ThemeData theme) {
-    final bool hasVariants = (prod['has_variants'] == 1 || prod['has_variants'] == '1') &&
+    final bool hasVariants =
+        (prod['has_variants'] == 1 || prod['has_variants'] == '1') &&
         prod['variants'] != null &&
         (prod['variants'] as List).isNotEmpty;
 
@@ -874,7 +1072,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       if (varImages != null && varImages is List && varImages.isNotEmpty) {
         final filename = varImages[0]['product_variant_images'];
         if (filename != null && filename.isNotEmpty) {
-          imageUrl = '$_baseProductVariantImageUrl$filename';
+          imageUrl = _imageUrl(_baseProductVariantImageUrl, filename);
         }
       }
     } else {
@@ -882,7 +1080,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       if (images != null && images is List && images.isNotEmpty) {
         final filename = images[0]['product_images'];
         if (filename != null && filename.isNotEmpty) {
-          imageUrl = '$_baseProductImageUrl$filename';
+          imageUrl = _imageUrl(_baseProductImageUrl, filename);
         }
       }
     }
@@ -913,7 +1111,8 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 fit: BoxFit.contain,
                 cacheWidth: 120,
                 cacheHeight: 120,
-                errorBuilder: (c, e, s) => const Icon(Icons.broken_image, size: 16),
+                errorBuilder: (c, e, s) =>
+                    const Icon(Icons.broken_image, size: 16),
               ),
             ),
           ),
@@ -922,12 +1121,20 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             prod['name'] ?? 'Product',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             "₹${price.toStringAsFixed(0)}",
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: theme.colorScheme.primary),
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w900,
+              color: theme.colorScheme.primary,
+            ),
           ),
         ],
       ),
@@ -936,7 +1143,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   // ==================== APP BAR ====================
 
-  PreferredSizeWidget? _buildAppBar(BuildContext context, bool isDesktop, ThemeData theme) {
+  PreferredSizeWidget? _buildAppBar(
+    BuildContext context,
+    bool isDesktop,
+    ThemeData theme,
+  ) {
     if (!isDesktop) {
       if (_currentTabIndex != 0) return null;
       return AppBar(
@@ -946,20 +1157,48 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           children: [
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: theme.colorScheme.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
-              child: Icon(Icons.shopping_bag, color: theme.colorScheme.primary, size: 24),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.shopping_bag,
+                color: theme.colorScheme.primary,
+                size: 24,
+              ),
             ),
             const SizedBox(width: 10),
-            Text('SingleMart', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold, fontSize: 22)),
+            Text(
+              'SingleMart',
+              style: TextStyle(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.bold,
+                fontSize: 22,
+              ),
+            ),
           ],
         ),
         actions: [
-          if (_isLoggedIn) ...[_buildMobileProfileAvatar()] else
+          if (_isLoggedIn) ...[
+            _buildMobileProfileAvatar(),
+          ] else
             TextButton.icon(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginScreen()))
-                  .then((_) => _loadSession()),
-              icon: const Icon(Icons.login_rounded, size: 18, color: AppColors.primary),
-              label: const Text('Sign In', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const LoginScreen()),
+              ).then((_) => _loadSession()),
+              icon: const Icon(
+                Icons.login_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
+              label: const Text(
+                'Sign In',
+                style: TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           const SizedBox(width: 12),
         ],
@@ -971,8 +1210,16 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 2))],
-          border: const Border(bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+          ],
+          border: const Border(
+            bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+          ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
         child: Row(
@@ -983,15 +1230,27 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             const SizedBox(width: 20),
             Expanded(child: _buildSearchBar(theme)),
             const SizedBox(width: 24),
-            _buildDesktopNavItem(icon: Icons.local_mall_outlined, label: 'Products', isActive: _currentTabIndex == 2,
-              onTap: () => setState(() => _currentTabIndex = 2), theme: theme),
+            _buildDesktopNavItem(
+              icon: Icons.local_mall_outlined,
+              label: 'Products',
+              isActive: _currentTabIndex == 2,
+              onTap: () => setState(() => _currentTabIndex = 2),
+              theme: theme,
+            ),
             ValueListenableBuilder<int>(
               valueListenable: CartManager.cartCountNotifier,
               builder: (context, count, child) => _buildDesktopNavItem(
-                icon: Icons.shopping_cart_outlined, label: 'Cart', isActive: _currentTabIndex == 3,
-                badgeCount: count, onTap: () => setState(() => _currentTabIndex = 3), theme: theme),
+                icon: Icons.shopping_cart_outlined,
+                label: 'Cart',
+                isActive: _currentTabIndex == 3,
+                badgeCount: count,
+                onTap: () => setState(() => _currentTabIndex = 3),
+                theme: theme,
+              ),
             ),
-            _isLoggedIn ? _buildDesktopProfileAvatar(theme) : _buildDesktopSignInButton(theme),
+            _isLoggedIn
+                ? _buildDesktopProfileAvatar(theme)
+                : _buildDesktopSignInButton(theme),
           ],
         ),
       ),
@@ -1005,11 +1264,25 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         children: [
           Container(
             padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: theme.colorScheme.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
-            child: Icon(Icons.shopping_bag, color: theme.colorScheme.primary, size: 24),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.shopping_bag,
+              color: theme.colorScheme.primary,
+              size: 24,
+            ),
           ),
           const SizedBox(width: 10),
-          Text('SingleMart', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w900, fontSize: 22)),
+          Text(
+            'SingleMart',
+            style: TextStyle(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w900,
+              fontSize: 22,
+            ),
+          ),
         ],
       ),
     );
@@ -1022,27 +1295,36 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       if (addresses != null && addresses is List && addresses.isNotEmpty) {
         var targetAddress = addresses.first;
         for (var addr in addresses) {
-          if (addr['is_default']?.toString() == '1' || addr['is_default']?.toString() == 'true') {
+          if (addr['is_default']?.toString() == '1' ||
+              addr['is_default']?.toString() == 'true') {
             targetAddress = addr;
             break;
           }
         }
         final line1 = targetAddress['address_line_1']?.toString() ?? '';
         final line2 = targetAddress['address_line_2']?.toString() ?? '';
-        if (line1.isNotEmpty) displayAddress = line1;
-        else if (line2.isNotEmpty) displayAddress = line2;
+        if (line1.isNotEmpty)
+          displayAddress = line1;
+        else if (line2.isNotEmpty)
+          displayAddress = line2;
       }
     }
 
     return InkWell(
       onTap: () {
         if (_isLoggedIn && _userData != null && _authToken != null) {
-          Navigator.push(context, MaterialPageRoute(
-            builder: (context) => ManageAddressScreen(userData: _userData!, token: _authToken!),
-          )).then((_) => _loadSession());
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) =>
+                  ManageAddressScreen(userData: _userData!, token: _authToken!),
+            ),
+          ).then((_) => _loadSession());
         } else {
-          Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginScreen()))
-              .then((_) => _loadSession());
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const LoginScreen()),
+          ).then((_) => _loadSession());
         }
       },
       borderRadius: BorderRadius.circular(8),
@@ -1051,25 +1333,52 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         child: Row(
           children: [
             Container(
-              width: 24, height: 16,
-              decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(2)),
-              child: const Icon(Icons.flag_rounded, size: 14, color: Colors.orange),
+              width: 24,
+              height: 16,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(2),
+              ),
+              child: const Icon(
+                Icons.flag_rounded,
+                size: 14,
+                color: Colors.orange,
+              ),
             ),
             const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text('Where to deliver?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                const Text(
+                  'Where to deliver?',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Row(
                   children: [
                     SizedBox(
                       width: 110,
-                      child: Text(displayAddress, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10, color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+                      child: Text(
+                        displayAddress,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                    Icon(Icons.keyboard_arrow_down_rounded, size: 12, color: theme.colorScheme.primary),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 12,
+                      color: theme.colorScheme.primary,
+                    ),
                   ],
                 ),
               ],
@@ -1099,10 +1408,20 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               child: TextField(
                 controller: _searchController,
                 focusNode: _searchFocusNode,
-                onSubmitted: (_) { _searchFocusNode.unfocus(); _hideSearchOverlay(); },
-                onTap: () { if (_currentTabIndex != 0) setState(() => _currentTabIndex = 0); },
+                onSubmitted: (_) {
+                  _searchFocusNode.unfocus();
+                  _hideSearchOverlay();
+                },
+                onTap: () {
+                  if (_currentTabIndex != 0)
+                    setState(() => _currentTabIndex = 0);
+                },
                 onChanged: (val) {
-                  setState(() { _searchQuery = val; if (val.isNotEmpty && _currentTabIndex != 0) _currentTabIndex = 0; });
+                  setState(() {
+                    _searchQuery = val;
+                    if (val.isNotEmpty && _currentTabIndex != 0)
+                      _currentTabIndex = 0;
+                  });
                   _searchOverlayEntry?.markNeedsBuild();
                 },
                 decoration: const InputDecoration(
@@ -1118,18 +1437,40 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             ),
             if (_searchQuery.isNotEmpty)
               GestureDetector(
-                onTap: () { _searchController.clear(); setState(() => _searchQuery = ''); _searchOverlayEntry?.markNeedsBuild(); },
-                child: const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Icon(Icons.clear_rounded, color: AppColors.textLight, size: 18)),
+                onTap: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                  _searchOverlayEntry?.markNeedsBuild();
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Icon(
+                    Icons.clear_rounded,
+                    color: AppColors.textLight,
+                    size: 18,
+                  ),
+                ),
               ),
             GestureDetector(
-              onTap: () { _searchFocusNode.unfocus(); _hideSearchOverlay(); },
+              onTap: () {
+                _searchFocusNode.unfocus();
+                _hideSearchOverlay();
+              },
               child: Container(
-                width: 50, height: 44,
+                width: 50,
+                height: 44,
                 decoration: BoxDecoration(
                   color: theme.colorScheme.primary,
-                  borderRadius: const BorderRadius.only(topRight: Radius.circular(8), bottomRight: Radius.circular(8)),
+                  borderRadius: const BorderRadius.only(
+                    topRight: Radius.circular(8),
+                    bottomRight: Radius.circular(8),
+                  ),
                 ),
-                child: const Icon(Icons.search_rounded, color: Colors.white, size: 20),
+                child: const Icon(
+                  Icons.search_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
             ),
           ],
@@ -1139,8 +1480,12 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   }
 
   Widget _buildDesktopNavItem({
-    required IconData icon, required String label, required bool isActive,
-    required VoidCallback onTap, int badgeCount = 0, required ThemeData theme,
+    required IconData icon,
+    required String label,
+    required bool isActive,
+    required VoidCallback onTap,
+    int badgeCount = 0,
+    required ThemeData theme,
   }) {
     final color = isActive ? theme.colorScheme.primary : AppColors.textPrimary;
     return InkWell(
@@ -1158,18 +1503,40 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 Icon(icon, color: color, size: 22),
                 if (badgeCount > 0)
                   Positioned(
-                    top: -6, right: -8,
+                    top: -6,
+                    right: -8,
                     child: Container(
                       padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle),
-                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                      child: Text('$badgeCount', style: const TextStyle(fontSize: 8, color: Colors.white, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                      decoration: const BoxDecoration(
+                        color: Colors.redAccent,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        style: const TextStyle(
+                          fontSize: 8,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
               ],
             ),
             const SizedBox(height: 6),
-            Text(label, style: TextStyle(fontSize: 11, fontWeight: isActive ? FontWeight.bold : FontWeight.w600, color: color)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
+                color: color,
+              ),
+            ),
           ],
         ),
       ),
@@ -1178,8 +1545,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   Widget _buildMobileProfileAvatar() {
     final userImage = _userData?['user_image']?.toString();
-    final imageUrl = (userImage != null && userImage.isNotEmpty)
-        ? "https://agsdemo.in/singlemartapi/public/assets/images/user_images/$userImage" : "";
+    final imageUrl = _imageUrl(_baseUserImageUrl, userImage);
     return GestureDetector(
       onTap: () => setState(() => _currentTabIndex = 3),
       child: Padding(
@@ -1188,7 +1554,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           radius: 16,
           backgroundColor: AppColors.primary.withOpacity(0.08),
           backgroundImage: imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
-          child: imageUrl.isEmpty ? const Icon(Icons.person, size: 20, color: AppColors.primary) : null,
+          child: imageUrl.isEmpty
+              ? const Icon(Icons.person, size: 20, color: AppColors.primary)
+              : null,
         ),
       ),
     );
@@ -1196,8 +1564,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   Widget _buildDesktopProfileAvatar(ThemeData theme) {
     final userImage = _userData?['user_image']?.toString();
-    final imageUrl = (userImage != null && userImage.isNotEmpty)
-        ? "https://agsdemo.in/singlemartapi/public/assets/images/user_images/$userImage" : "";
+    final imageUrl = _imageUrl(_baseUserImageUrl, userImage);
     final name = _userData?['name']?.toString() ?? 'User';
     final isActive = _currentTabIndex == 4;
 
@@ -1213,13 +1580,26 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             CircleAvatar(
               radius: 12,
               backgroundColor: AppColors.primary.withOpacity(0.1),
-              backgroundImage: imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
-              child: imageUrl.isEmpty ? const Icon(Icons.person, size: 14, color: AppColors.primary) : null,
+              backgroundImage: imageUrl.isNotEmpty
+                  ? NetworkImage(imageUrl)
+                  : null,
+              child: imageUrl.isEmpty
+                  ? const Icon(Icons.person, size: 14, color: AppColors.primary)
+                  : null,
             ),
             const SizedBox(height: 6),
-            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
-                color: isActive ? theme.colorScheme.primary : AppColors.textPrimary)),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
+                color: isActive
+                    ? theme.colorScheme.primary
+                    : AppColors.textPrimary,
+              ),
+            ),
           ],
         ),
       ),
@@ -1228,8 +1608,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   Widget _buildDesktopSignInButton(ThemeData theme) {
     return InkWell(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginScreen()))
-          .then((_) => _loadSession()),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const LoginScreen()),
+      ).then((_) => _loadSession()),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -1237,9 +1619,20 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.person_outline_rounded, size: 22, color: AppColors.textPrimary),
+            const Icon(
+              Icons.person_outline_rounded,
+              size: 22,
+              color: AppColors.textPrimary,
+            ),
             const SizedBox(height: 6),
-            Text('Sign In', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+            Text(
+              'Sign In',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
           ],
         ),
       ),
@@ -1255,21 +1648,36 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       return Container(
         width: double.infinity,
         height: isDesktop ? 420 : 180,
-        margin: EdgeInsets.symmetric(horizontal: isDesktop ? 40 : 16, vertical: isDesktop ? 24 : 12),
+        margin: EdgeInsets.symmetric(
+          horizontal: isDesktop ? 40 : 16,
+          vertical: isDesktop ? 24 : 12,
+        ),
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [theme.colorScheme.primary, theme.colorScheme.secondary]),
+          gradient: LinearGradient(
+            colors: [theme.colorScheme.primary, theme.colorScheme.secondary],
+          ),
           borderRadius: BorderRadius.circular(24),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(_isLoggedIn ? 'Welcome, ${_userData?['name']}!' : 'Grand Local Deals!',
-              style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+            Text(
+              _isLoggedIn
+                  ? 'Welcome, ${_userData?['name']}!'
+                  : 'Grand Local Deals!',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             const SizedBox(height: 8),
-            const Text('Direct neighborhood shopping with instant delivery and zero fees.',
-              style: TextStyle(color: Colors.white, fontSize: 15, height: 1.4)),
+            const Text(
+              'Direct neighborhood shopping with instant delivery and zero fees.',
+              style: TextStyle(color: Colors.white, fontSize: 15, height: 1.4),
+            ),
           ],
         ),
       );
@@ -1284,7 +1692,8 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             PageView.builder(
               controller: _desktopBannerController,
               itemCount: 999999,
-              onPageChanged: (rawIndex) => _currentBannerIndex.value = rawIndex % _banners.length,
+              onPageChanged: (rawIndex) =>
+                  _currentBannerIndex.value = rawIndex % _banners.length,
               itemBuilder: (context, rawIndex) {
                 final realIndex = rawIndex % _banners.length;
                 final banner = _banners[realIndex];
@@ -1299,34 +1708,72 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       pageOffset = _desktopBannerController.page! - rawIndex;
                     }
                     final isCurrent = pageOffset.abs() < 0.5;
-                    final verticalMargin = (pageOffset.abs() * 28).clamp(0.0, 28.0);
-                    
+                    final verticalMargin = (pageOffset.abs() * 28).clamp(
+                      0.0,
+                      28.0,
+                    );
+
                     return Container(
-                      margin: EdgeInsets.symmetric(horizontal: 10, vertical: verticalMargin),
+                      margin: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: verticalMargin,
+                      ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(24),
                         boxShadow: isCurrent
-                            ? [BoxShadow(color: Colors.black.withOpacity(0.20), blurRadius: 32, spreadRadius: 2, offset: const Offset(0, 12))]
-                            : [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10, offset: const Offset(0, 4))],
+                            ? [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.20),
+                                  blurRadius: 32,
+                                  spreadRadius: 2,
+                                  offset: const Offset(0, 12),
+                                ),
+                              ]
+                            : [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.06),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
                         child: GestureDetector(
-                          onTap: () { if (link != null && link.isNotEmpty) _launchUrl(link); },
+                          onTap: () {
+                            if (link != null && link.isNotEmpty)
+                              _launchUrl(link);
+                          },
                           child: Stack(
                             children: [
                               Positioned.fill(
-                                child: Image.network(imageUrl, fit: BoxFit.cover, cacheWidth: 800,
-                                  semanticLabel: banner['banner_alt']?.toString() ?? 'Banner Image',
-                                  errorBuilder: (context, error, stackTrace) => Container(
-                                    color: theme.colorScheme.primary.withOpacity(0.08),
-                                    child: Icon(Icons.image_rounded, color: theme.colorScheme.primary, size: 64)),
+                                child: Image.network(
+                                  imageUrl,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 800,
+                                  semanticLabel:
+                                      banner['banner_alt']?.toString() ??
+                                      'Banner Image',
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Container(
+                                        color: theme.colorScheme.primary
+                                            .withOpacity(0.08),
+                                        child: Icon(
+                                          Icons.image_rounded,
+                                          color: theme.colorScheme.primary,
+                                          size: 64,
+                                        ),
+                                      ),
                                 ),
                               ),
                               if (!isCurrent)
                                 Positioned.fill(
-                                  child: Container(decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.25), borderRadius: BorderRadius.circular(24))),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withOpacity(0.25),
+                                      borderRadius: BorderRadius.circular(24),
+                                    ),
+                                  ),
                                 ),
                             ],
                           ),
@@ -1339,24 +1786,45 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             ),
             Positioned(
               left: 20,
-              child: _buildSliderArrow(icon: Icons.chevron_left_rounded,
+              child: _buildSliderArrow(
+                icon: Icons.chevron_left_rounded,
                 onTap: () {
-                  final prev = (_desktopBannerController.page?.toInt() ?? _kBannerLoopOffset) - 1;
-                  _desktopBannerController.animateToPage(prev, duration: const Duration(milliseconds: 500), curve: Curves.easeOutCubic);
-                }, theme: theme),
+                  final prev =
+                      (_desktopBannerController.page?.toInt() ??
+                          _kBannerLoopOffset) -
+                      1;
+                  _desktopBannerController.animateToPage(
+                    prev,
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOutCubic,
+                  );
+                },
+                theme: theme,
+              ),
             ),
             Positioned(
               right: 20,
-              child: _buildSliderArrow(icon: Icons.chevron_right_rounded,
+              child: _buildSliderArrow(
+                icon: Icons.chevron_right_rounded,
                 onTap: () {
-                  final next = (_desktopBannerController.page?.toInt() ?? _kBannerLoopOffset) + 1;
-                  _desktopBannerController.animateToPage(next, duration: const Duration(milliseconds: 500), curve: Curves.easeOutCubic);
-                }, theme: theme),
+                  final next =
+                      (_desktopBannerController.page?.toInt() ??
+                          _kBannerLoopOffset) +
+                      1;
+                  _desktopBannerController.animateToPage(
+                    next,
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOutCubic,
+                  );
+                },
+                theme: theme,
+              ),
             ),
             if (_banners.length > 1)
               Positioned(
                 bottom: 14,
-                left: 0, right: 0,
+                left: 0,
+                right: 0,
                 child: ValueListenableBuilder<int>(
                   valueListenable: _currentBannerIndex,
                   builder: (context, currentIndex, child) => Row(
@@ -1366,9 +1834,12 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 300),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: isCurrent ? 28 : 8, height: 8,
+                        width: isCurrent ? 28 : 8,
+                        height: 8,
                         decoration: BoxDecoration(
-                          color: isCurrent ? Colors.white : Colors.white.withOpacity(0.5),
+                          color: isCurrent
+                              ? Colors.white
+                              : Colors.white.withOpacity(0.5),
                           borderRadius: BorderRadius.circular(4),
                         ),
                       );
@@ -1388,7 +1859,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border, width: 1.5),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.015), blurRadius: 10, offset: const Offset(0, 4))],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.015),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
@@ -1403,19 +1880,34 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 final imageUrl = _getBannerImage(banner['banner_image']);
                 final link = banner['banner_link'];
                 return GestureDetector(
-                  onTap: () { if (link != null && link.isNotEmpty) _launchUrl(link); },
-                  child: Image.network(imageUrl, width: double.infinity, height: 180, fit: BoxFit.cover, cacheWidth: 600,
-                    semanticLabel: banner['banner_alt']?.toString() ?? 'Banner Image',
+                  onTap: () {
+                    if (link != null && link.isNotEmpty) _launchUrl(link);
+                  },
+                  child: Image.network(
+                    imageUrl,
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.cover,
+                    cacheWidth: 600,
+                    semanticLabel:
+                        banner['banner_alt']?.toString() ?? 'Banner Image',
                     errorBuilder: (context, error, stackTrace) => Container(
                       color: theme.colorScheme.primary.withOpacity(0.05),
-                      child: Icon(Icons.broken_image, color: theme.colorScheme.primary, size: 48)),
+                      child: Icon(
+                        Icons.broken_image,
+                        color: theme.colorScheme.primary,
+                        size: 48,
+                      ),
+                    ),
                   ),
                 );
               },
             ),
             if (_banners.length > 1)
               Positioned(
-                bottom: 12, left: 0, right: 0,
+                bottom: 12,
+                left: 0,
+                right: 0,
                 child: ValueListenableBuilder<int>(
                   valueListenable: _currentBannerIndex,
                   builder: (context, currentIndex, child) => Row(
@@ -1425,9 +1917,12 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 300),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: isCurrent ? 12 : 8, height: 8,
+                        width: isCurrent ? 12 : 8,
+                        height: 8,
                         decoration: BoxDecoration(
-                          color: isCurrent ? theme.colorScheme.primary : theme.colorScheme.primary.withOpacity(0.3),
+                          color: isCurrent
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.primary.withOpacity(0.3),
                           borderRadius: BorderRadius.circular(4),
                         ),
                       );
@@ -1450,16 +1945,31 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: isDesktop ? 40 : 20, vertical: 10),
+          padding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 40 : 20,
+            vertical: 10,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Save More with Offers', style: TextStyle(
-                fontSize: isDesktop ? 22 : 18, fontWeight: FontWeight.bold,
-                color: const Color(0xFF0F172A), letterSpacing: -0.3)),
+              Text(
+                'Save More with Offers',
+                style: TextStyle(
+                  fontSize: isDesktop ? 22 : 18,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.3,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text('Grab the best deals and cashbacks on your purchases',
-                style: TextStyle(fontSize: isDesktop ? 13 : 11.5, color: const Color(0xFF475569), fontWeight: FontWeight.w500)),
+              Text(
+                'Grab the best deals and cashbacks on your purchases',
+                style: TextStyle(
+                  fontSize: isDesktop ? 13 : 11.5,
+                  color: const Color(0xFF475569),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ],
           ),
         ),
@@ -1470,8 +1980,12 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             builder: (context, constraints) {
               final viewportWidth = constraints.maxWidth;
               final double spacing = 16.0;
-              final double itemWidth = isDesktop ? (viewportWidth - (2 * spacing)) / 3 : viewportWidth;
-              final double itemHeight = isDesktop ? itemWidth / 2.2 : itemWidth / 2.5;
+              final double itemWidth = isDesktop
+                  ? (viewportWidth - (2 * spacing)) / 3
+                  : viewportWidth;
+              final double itemHeight = isDesktop
+                  ? itemWidth / 2.2
+                  : itemWidth / 2.5;
 
               final limit = isDesktop ? 3 : 1;
               final shouldLoop = displayBanners.length > limit;
@@ -1484,14 +1998,23 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                   child: ListView.builder(
                     controller: _offerBannerScrollController,
                     scrollDirection: Axis.horizontal,
-                    physics: shouldLoop ? const BouncingScrollPhysics() : const NeverScrollableScrollPhysics(),
+                    physics: shouldLoop
+                        ? const BouncingScrollPhysics()
+                        : const NeverScrollableScrollPhysics(),
                     itemCount: shouldLoop ? 100000 : displayBanners.length,
                     itemBuilder: (context, index) {
-                      final banner = displayBanners[index % displayBanners.length];
+                      final banner =
+                          displayBanners[index % displayBanners.length];
                       return Container(
                         width: itemWidth,
                         margin: EdgeInsets.only(
-                          right: index == (shouldLoop ? 99999 : displayBanners.length - 1) ? 0 : spacing,
+                          right:
+                              index ==
+                                  (shouldLoop
+                                      ? 99999
+                                      : displayBanners.length - 1)
+                              ? 0
+                              : spacing,
                         ),
                         child: _buildOfferCard(banner, theme, isDesktop),
                       );
@@ -1526,7 +2049,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: GestureDetector(
-          onTap: () { if (link != null && link.isNotEmpty) _launchUrl(link); },
+          onTap: () {
+            if (link != null && link.isNotEmpty) _launchUrl(link);
+          },
           child: Image.network(
             imageUrl,
             fit: BoxFit.cover,
@@ -1534,7 +2059,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             errorBuilder: (context, error, stackTrace) => Container(
               color: theme.colorScheme.primary.withOpacity(0.05),
               child: Center(
-                child: Icon(Icons.broken_image, color: theme.colorScheme.primary, size: isDesktop ? 40 : 28),
+                child: Icon(
+                  Icons.broken_image,
+                  color: theme.colorScheme.primary,
+                  size: isDesktop ? 40 : 28,
+                ),
               ),
             ),
           ),
@@ -1543,15 +2072,26 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     );
   }
 
-  Widget _buildSliderArrow({required IconData icon, required VoidCallback onTap, required ThemeData theme}) {
+  Widget _buildSliderArrow({
+    required IconData icon,
+    required VoidCallback onTap,
+    required ThemeData theme,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 44, height: 44,
+        width: 44,
+        height: 44,
         decoration: BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 12, offset: const Offset(0, 4))],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.12),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Icon(icon, color: AppColors.textPrimary, size: 28),
       ),
@@ -1588,23 +2128,39 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         ? _bestSellerProducts
         : _bestSellerProducts.where((item) {
             final product = item['product'];
-            return product != null && product['product_category_id'] == _bestSellerSelectedCategoryId;
+            return product != null &&
+                product['product_category_id'] == _bestSellerSelectedCategoryId;
           }).toList();
 
     return Container(
       width: double.infinity,
       margin: EdgeInsets.symmetric(vertical: isDesktop ? 24 : 16),
       decoration: const BoxDecoration(color: Color(0xFFD6E4F0)),
-      padding: EdgeInsets.symmetric(vertical: isDesktop ? 32 : 24, horizontal: isDesktop ? 32 : 16),
+      padding: EdgeInsets.symmetric(
+        vertical: isDesktop ? 32 : 24,
+        horizontal: isDesktop ? 32 : 16,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Shop By Bestsellers', style: TextStyle(
-            fontSize: isDesktop ? 25 : 20, fontWeight: FontWeight.w900,
-            color: const Color(0xFF0F172A), letterSpacing: -0.3)),
+          Text(
+            'Shop By Bestsellers',
+            style: TextStyle(
+              fontSize: isDesktop ? 25 : 20,
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFF0F172A),
+              letterSpacing: -0.3,
+            ),
+          ),
           const SizedBox(height: 4),
-          Text('Discover dynamic bestsellers that make every purchase extra special',
-            style: TextStyle(fontSize: isDesktop ? 13.5 : 12, color: const Color(0xFF475569), fontWeight: FontWeight.w500)),
+          Text(
+            'Discover dynamic bestsellers that make every purchase extra special',
+            style: TextStyle(
+              fontSize: isDesktop ? 13.5 : 12,
+              color: const Color(0xFF475569),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           const SizedBox(height: 24),
           _buildBestSellerCategories(theme, categoryMap),
           const SizedBox(height: 24),
@@ -1612,10 +2168,18 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           const SizedBox(height: 24),
           Center(
             child: InkWell(
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ProductsListScreen())),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const ProductsListScreen(),
+                ),
+              ),
               borderRadius: BorderRadius.circular(8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(8),
@@ -1624,9 +2188,20 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('View All Products', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text(
+                      'View All Products',
+                      style: TextStyle(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
                     const SizedBox(width: 6),
-                    Icon(Icons.chevron_right_rounded, size: 16, color: theme.colorScheme.primary),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: theme.colorScheme.primary,
+                    ),
                   ],
                 ),
               ),
@@ -1637,22 +2212,37 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     );
   }
 
-  Widget _buildBestSellerCategories(ThemeData theme, Map<int, Map<String, String>> categoryMap) {
+  Widget _buildBestSellerCategories(
+    ThemeData theme,
+    Map<int, Map<String, String>> categoryMap,
+  ) {
     return SizedBox(
       height: 90,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            _buildCategoryChip(theme: theme, label: 'All', imageUrl: null, isSelected: _bestSellerSelectedCategoryId == -1,
-              onTap: () => setState(() => _bestSellerSelectedCategoryId = -1)),
+            _buildCategoryChip(
+              theme: theme,
+              label: 'All',
+              imageUrl: null,
+              isSelected: _bestSellerSelectedCategoryId == -1,
+              onTap: () => setState(() => _bestSellerSelectedCategoryId = -1),
+            ),
             ...categoryMap.entries.map((entry) {
               final catId = entry.key;
               final catName = entry.value['name'] ?? '';
-              final resolvedImgUrl = _getCategoryImage(entry.value['image'] ?? '');
-              return _buildCategoryChip(theme: theme, label: catName, imageUrl: resolvedImgUrl,
+              final resolvedImgUrl = _getCategoryImage(
+                entry.value['image'] ?? '',
+              );
+              return _buildCategoryChip(
+                theme: theme,
+                label: catName,
+                imageUrl: resolvedImgUrl,
                 isSelected: _bestSellerSelectedCategoryId == catId,
-                onTap: () => setState(() => _bestSellerSelectedCategoryId = catId));
+                onTap: () =>
+                    setState(() => _bestSellerSelectedCategoryId = catId),
+              );
             }),
           ],
         ),
@@ -1661,8 +2251,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   }
 
   Widget _buildCategoryChip({
-    required ThemeData theme, required String label, required String? imageUrl,
-    required bool isSelected, required VoidCallback onTap,
+    required ThemeData theme,
+    required String label,
+    required String? imageUrl,
+    required bool isSelected,
+    required VoidCallback onTap,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -1677,35 +2270,70 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 75, height: 75,
+                  width: 75,
+                  height: 75,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: isSelected ? theme.colorScheme.primary : Colors.white.withOpacity(0.8), width: 2.0),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 3))],
+                    border: Border.all(
+                      color: isSelected
+                          ? theme.colorScheme.primary
+                          : Colors.white.withOpacity(0.8),
+                      width: 2.0,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
                   child: ClipOval(
                     child: (imageUrl != null && imageUrl.isNotEmpty)
-                        ? Image.network(imageUrl, fit: BoxFit.cover,
+                        ? Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
                             errorBuilder: (c, e, s) => Container(
                               color: Colors.white.withOpacity(0.5),
-                              child: Icon(_getCategoryIcon(label), size: 20, color: Colors.grey)))
+                              child: Icon(
+                                _getCategoryIcon(label),
+                                size: 20,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          )
                         : Container(
                             color: Colors.white,
-                            child: Icon(_getCategoryIcon(label), size: 20, color: Colors.grey)),
+                            child: Icon(
+                              _getCategoryIcon(label),
+                              size: 20,
+                              color: Colors.grey,
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(label, style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                  color: isSelected ? theme.colorScheme.primary : const Color(0xFF1E293B))),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : const Color(0xFF1E293B),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              height: 2.5, width: isSelected ? 80.0 : 0.0,
-              decoration: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(2)),
+              height: 2.5,
+              width: isSelected ? 80.0 : 0.0,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ],
         ),
@@ -1713,15 +2341,26 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     );
   }
 
-  Widget _buildBestSellerProductsScroll(ThemeData theme, bool isDesktop, List<dynamic> products) {
+  Widget _buildBestSellerProductsScroll(
+    ThemeData theme,
+    bool isDesktop,
+    List<dynamic> products,
+  ) {
     if (products.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.shopping_bag_outlined, size: 40, color: theme.colorScheme.primary.withOpacity(0.3)),
+            Icon(
+              Icons.shopping_bag_outlined,
+              size: 40,
+              color: theme.colorScheme.primary.withOpacity(0.3),
+            ),
             const SizedBox(height: 10),
-            const Text('No bestsellers in this category', style: TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+            const Text(
+              'No bestsellers in this category',
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+            ),
           ],
         ),
       );
@@ -1738,12 +2377,18 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             child: ListView.builder(
               controller: _bestSellerScrollController,
               scrollDirection: Axis.horizontal,
-              itemCount: products.length > (isDesktop ? 4 : 2) ? 100000 : products.length,
-              physics: products.length > (isDesktop ? 4 : 2) ? const BouncingScrollPhysics() : const NeverScrollableScrollPhysics(),
+              itemCount: products.length > (isDesktop ? 4 : 2)
+                  ? 100000
+                  : products.length,
+              physics: products.length > (isDesktop ? 4 : 2)
+                  ? const BouncingScrollPhysics()
+                  : const NeverScrollableScrollPhysics(),
               itemBuilder: (context, index) {
                 final item = products[index % products.length];
                 return BestSellerProductCard(
-                  item: item, theme: theme, isDesktop: isDesktop,
+                  item: item,
+                  theme: theme,
+                  isDesktop: isDesktop,
                   productImageUrl: _baseProductImageUrl,
                   productVariantImageUrl: _baseProductVariantImageUrl,
                   noImageUrl: _baseNoImageUrl,
@@ -1761,14 +2406,23 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       targetProduct = Map<String, dynamic>.from(catalogMatch);
                       targetProduct['total_sold'] = productForNav['total_sold'];
                       if (productForNav['selected_variant_id'] != null) {
-                        targetProduct['selected_variant_id'] = productForNav['selected_variant_id'];
+                        targetProduct['selected_variant_id'] =
+                            productForNav['selected_variant_id'];
                       }
                     }
-                    Navigator.push(context, MaterialPageRoute(
-                      builder: (context) => ProductDetailScreen(product: targetProduct),
-                    )).then((_) { CartManager.updateCartCount(); _loadCart(); });
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            ProductDetailScreen(product: targetProduct),
+                      ),
+                    ).then((_) {
+                      CartManager.updateCartCount();
+                      _loadCart();
+                    });
                   },
-                  onAddToCart: (product, selectedVariant) => _addToCartDirect(product, selectedVariant),
+                  onAddToCart: (product, selectedVariant) =>
+                      _addToCartDirect(product, selectedVariant),
                 );
               },
             ),
@@ -1779,19 +2433,39 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           child: GestureDetector(
             onTap: () {
               if (_bestSellerScrollController.hasClients) {
-                final maxScroll = _bestSellerScrollController.position.maxScrollExtent;
-                final target = (_bestSellerScrollController.offset + 250).clamp(0.0, maxScroll);
-                _bestSellerScrollController.animateTo(target,
-                  duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
+                final maxScroll =
+                    _bestSellerScrollController.position.maxScrollExtent;
+                final target = (_bestSellerScrollController.offset + 250).clamp(
+                  0.0,
+                  maxScroll,
+                );
+                _bestSellerScrollController.animateTo(
+                  target,
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeInOut,
+                );
               }
             },
             child: Container(
-              width: 36, height: 36,
+              width: 36,
+              height: 36,
               decoration: const BoxDecoration(
-                color: Colors.white, shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8, spreadRadius: 1, offset: Offset(0, 2))],
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 8,
+                    spreadRadius: 1,
+                    offset: Offset(0, 2),
+                  ),
+                ],
               ),
-              child: const Icon(Icons.chevron_right_rounded, color: Color(0xFF1E293B), size: 24),
+              child: const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFF1E293B),
+                size: 24,
+              ),
             ),
           ),
         ),
@@ -1803,13 +2477,14 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   void _showSearchOverlay() {
     if (_searchOverlayEntry != null) return;
-    
+
     double overlayWidth = 550;
     if (_searchKey.currentContext != null) {
-      final renderBox = _searchKey.currentContext!.findRenderObject() as RenderBox?;
+      final renderBox =
+          _searchKey.currentContext!.findRenderObject() as RenderBox?;
       if (renderBox != null) overlayWidth = renderBox.size.width;
     }
-    
+
     _searchOverlayEntry = OverlayEntry(
       builder: (context) => Positioned(
         width: overlayWidth,
@@ -1825,9 +2500,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               borderRadius: BorderRadius.circular(14),
               child: Container(
                 constraints: const BoxConstraints(maxHeight: 350),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                ),
+                decoration: const BoxDecoration(color: Colors.white),
                 child: _buildSearchDropdownContent(),
               ),
             ),
@@ -1835,7 +2508,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         ),
       ),
     );
-    
+
     // ✅ FIX: Insert with high priority to appear above everything
     Overlay.of(context).insert(_searchOverlayEntry!);
   }
@@ -1850,33 +2523,51 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       final val = double.tryParse(product['price'].toString()) ?? 0.0;
       if (val > 0) return val.toStringAsFixed(0);
     }
-    final hasVar = (product['has_variants'] == 1 || product['has_variants'] == '1') &&
-        product['variants'] != null && (product['variants'] as List).isNotEmpty;
+    final hasVar =
+        (product['has_variants'] == 1 || product['has_variants'] == '1') &&
+        product['variants'] != null &&
+        (product['variants'] as List).isNotEmpty;
     double pPrice = 0.0;
     if (hasVar) {
       final firstVar = (product['variants'] as List).first;
-      final discPrice = double.tryParse(firstVar['product_discount_price']?.toString() ?? '') ?? 0.0;
-      final regPrice = double.tryParse(firstVar['product_price']?.toString() ?? '') ?? 0.0;
+      final discPrice =
+          double.tryParse(
+            firstVar['product_discount_price']?.toString() ?? '',
+          ) ??
+          0.0;
+      final regPrice =
+          double.tryParse(firstVar['product_price']?.toString() ?? '') ?? 0.0;
       pPrice = discPrice > 0 ? discPrice : regPrice;
     }
     if (pPrice <= 0) {
-      final discPrice = double.tryParse(product['product_discount_price']?.toString() ?? '') ?? 0.0;
-      final regPrice = double.tryParse(product['product_price']?.toString() ?? '') ?? 0.0;
-      pPrice = discPrice > 0 ? discPrice : (regPrice > 0 ? regPrice : double.tryParse(product['price']?.toString() ?? '') ?? 0.0);
+      final discPrice =
+          double.tryParse(
+            product['product_discount_price']?.toString() ?? '',
+          ) ??
+          0.0;
+      final regPrice =
+          double.tryParse(product['product_price']?.toString() ?? '') ?? 0.0;
+      pPrice = discPrice > 0
+          ? discPrice
+          : (regPrice > 0
+                ? regPrice
+                : double.tryParse(product['price']?.toString() ?? '') ?? 0.0);
     }
     return pPrice.toStringAsFixed(0);
   }
 
   String _getProductImage(Map<String, dynamic> product) {
-    final hasVar = (product['has_variants'] == 1 || product['has_variants'] == '1') &&
-        product['variants'] != null && (product['variants'] as List).isNotEmpty;
+    final hasVar =
+        (product['has_variants'] == 1 || product['has_variants'] == '1') &&
+        product['variants'] != null &&
+        (product['variants'] as List).isNotEmpty;
     if (hasVar) {
       final firstVar = (product['variants'] as List).first;
       final varImages = firstVar['images'];
       if (varImages != null && varImages is List && varImages.isNotEmpty) {
         final filename = varImages[0]['product_variant_images'];
         if (filename != null && filename.isNotEmpty) {
-          return '$_baseProductVariantImageUrl$filename';
+          return _imageUrl(_baseProductVariantImageUrl, filename);
         }
       }
     }
@@ -1884,7 +2575,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     if (images != null && images is List && images.isNotEmpty) {
       final filename = images[0]['product_images'];
       if (filename != null && filename.isNotEmpty) {
-        return '$_baseProductImageUrl$filename';
+        return _imageUrl(_baseProductImageUrl, filename);
       }
     }
     return _baseNoImageUrl;
@@ -1893,7 +2584,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   Widget _buildSearchDropdownContent() {
     if (_searchQuery.isNotEmpty) {
       final results = _allProducts.where((p) {
-        final name = (p['product_name'] ?? p['name'] ?? '').toString().toLowerCase();
+        final name = (p['product_name'] ?? p['name'] ?? '')
+            .toString()
+            .toLowerCase();
         return name.contains(_searchQuery.toLowerCase());
       }).toList();
 
@@ -1910,11 +2603,21 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                     color: Color(0xFFF1F5F9),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.search_off_rounded, size: 32, color: Color(0xFF94A3B8)),
+                  child: const Icon(
+                    Icons.search_off_rounded,
+                    size: 32,
+                    color: Color(0xFF94A3B8),
+                  ),
                 ),
                 const SizedBox(height: 12),
-                const Text('No products found', style: TextStyle(color: Color(0xFF64748B), fontSize: 14)),
-                const Text('Try searching with different keywords', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+                const Text(
+                  'No products found',
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
+                ),
+                const Text(
+                  'Try searching with different keywords',
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                ),
               ],
             ),
           ),
@@ -1930,32 +2633,65 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           final name = product['product_name'] ?? product['name'] ?? 'Product';
           final price = _getProductDisplayPrice(product);
           final image = _getProductImage(product);
-          
+
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4,
+              ),
               leading: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(image, width: 44, height: 44, fit: BoxFit.cover,
+                child: Image.network(
+                  image,
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
                   errorBuilder: (c, e, s) => Container(
-                    width: 44, height: 44,
+                    width: 44,
+                    height: 44,
                     color: const Color(0xFFF1F5F9),
-                    child: const Icon(Icons.shopping_bag_outlined, size: 20, color: Color(0xFF94A3B8)),
+                    child: const Icon(
+                      Icons.shopping_bag_outlined,
+                      size: 20,
+                      color: Color(0xFF94A3B8),
+                    ),
                   ),
                 ),
               ),
-              title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
-              subtitle: Text('₹$price',
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFF94A3B8)),
+              title: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+              subtitle: Text(
+                '₹$price',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              trailing: const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: Color(0xFF94A3B8),
+              ),
               onTap: () {
                 _hideSearchOverlay();
                 _searchFocusNode.unfocus();
-                Navigator.push(context, MaterialPageRoute(
-                  builder: (context) => ProductDetailScreen(product: product),
-                ));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ProductDetailScreen(product: product),
+                  ),
+                );
               },
             ),
           );
@@ -1969,7 +2705,14 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Trending Categories', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          const Text(
+            'Trending Categories',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1E293B),
+            ),
+          ),
           const SizedBox(height: 12),
           SizedBox(
             height: 70,
@@ -1977,19 +2720,27 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               scrollDirection: Axis.horizontal,
               children: _categories.isNotEmpty
                   ? _categories.take(6).map<Widget>((cat) {
-                      final name = cat['categories_name']?.toString() ?? 'Category';
+                      final name =
+                          cat['categories_name']?.toString() ?? 'Category';
                       final image = _getCategoryImage(cat['categories_image']);
                       return _buildSearchCategoryItem(name, image);
                     }).toList()
                   : [
-                      _buildSearchCategoryItem('Cakes', 'https://agsdemo.in/singlemartapi/public/assets/images/no_image.jpg'),
-                      _buildSearchCategoryItem('Bottles', 'https://agsdemo.in/singlemartapi/public/assets/images/no_image.jpg'),
-                      _buildSearchCategoryItem('Accessories', 'https://agsdemo.in/singlemartapi/public/assets/images/no_image.jpg'),
+                      _buildSearchCategoryItem('Cakes', _baseNoImageUrl),
+                      _buildSearchCategoryItem('Bottles', _baseNoImageUrl),
+                      _buildSearchCategoryItem('Accessories', _baseNoImageUrl),
                     ],
             ),
           ),
           const Divider(height: 24, thickness: 0.5, color: Color(0xFFE2E8F0)),
-          const Text('Recommended Products', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+          const Text(
+            'Recommended Products',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1E293B),
+            ),
+          ),
           const SizedBox(height: 10),
           SizedBox(
             height: 110,
@@ -2024,33 +2775,57 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         child: Column(
           children: [
             Container(
-              width: 44, height: 44,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 color: const Color(0xFFF1F5F9),
                 shape: BoxShape.circle,
               ),
               child: ClipOval(
-                child: Image.network(imgUrl, width: 44, height: 44, fit: BoxFit.cover,
-                  errorBuilder: (c, e, s) => const Icon(Icons.category, size: 20, color: Color(0xFF94A3B8)),
+                child: Image.network(
+                  imgUrl,
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
+                  errorBuilder: (c, e, s) => const Icon(
+                    Icons.category,
+                    size: 20,
+                    color: Color(0xFF94A3B8),
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 4),
-            Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF475569), fontWeight: FontWeight.w600)),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 10,
+                color: Color(0xFF475569),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSearchProductItem(String label, String imgUrl, String price, Map<String, dynamic> product) {
+  Widget _buildSearchProductItem(
+    String label,
+    String imgUrl,
+    String price,
+    Map<String, dynamic> product,
+  ) {
     return GestureDetector(
       onTap: () {
         _hideSearchOverlay();
         _searchFocusNode.unfocus();
-        Navigator.push(context, MaterialPageRoute(
-          builder: (context) => ProductDetailScreen(product: product),
-        ));
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ProductDetailScreen(product: product),
+          ),
+        );
       },
       child: Padding(
         padding: const EdgeInsets.only(right: 12),
@@ -2058,25 +2833,49 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 80, height: 60,
+              width: 80,
+              height: 60,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
                 color: const Color(0xFFF1F5F9),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(imgUrl, width: 80, height: 60, fit: BoxFit.cover,
-                  errorBuilder: (c, e, s) => const Icon(Icons.shopping_bag_outlined, size: 20, color: Color(0xFF94A3B8)),
+                child: Image.network(
+                  imgUrl,
+                  width: 80,
+                  height: 60,
+                  fit: BoxFit.cover,
+                  errorBuilder: (c, e, s) => const Icon(
+                    Icons.shopping_bag_outlined,
+                    size: 20,
+                    color: Color(0xFF94A3B8),
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 4),
             SizedBox(
               width: 80,
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: Color(0xFF1E293B), fontWeight: FontWeight.w600)),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: Color(0xFF1E293B),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            Text('₹$price', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+            Text(
+              '₹$price',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
           ],
         ),
       ),
@@ -2095,7 +2894,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     if (_currentTabIndex == 0) {
       activeBody = _buildDashboardBody(theme, isDesktop);
     } else if (_currentTabIndex == 1) {
-      activeBody = CategoriesListScreen(categories: _categories, isEmbedded: true);
+      activeBody = CategoriesListScreen(
+        categories: _categories,
+        isEmbedded: true,
+      );
     } else if (_currentTabIndex == 2) {
       activeBody = const ProductsListScreen(isEmbedded: true);
     } else if (_currentTabIndex == 3) {
@@ -2120,7 +2922,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         if (didPop) return;
         _searchController.clear();
         _searchFocusNode.unfocus();
-        setState(() { _searchQuery = ''; _isSearchFocused = false; });
+        setState(() {
+          _searchQuery = '';
+          _isSearchFocused = false;
+        });
       },
       child: Scaffold(
         backgroundColor: const Color(0xFFFAFBFD),
@@ -2131,7 +2936,8 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      width: 60, height: 60,
+                      width: 60,
+                      height: 60,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: AppColors.primary.withOpacity(0.08),
@@ -2140,7 +2946,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       child: const CircularProgressIndicator(strokeWidth: 3),
                     ),
                     const SizedBox(height: 20),
-                    const Text('Loading...', style: TextStyle(fontSize: 14, color: AppColors.textLight)),
+                    const Text(
+                      'Loading...',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textLight,
+                      ),
+                    ),
                   ],
                 ),
               )
@@ -2160,13 +2972,31 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       type: BottomNavigationBarType.fixed,
       selectedItemColor: AppColors.primary,
       unselectedItemColor: AppColors.textLight,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10),
-      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 10),
+      selectedLabelStyle: const TextStyle(
+        fontWeight: FontWeight.bold,
+        fontSize: 10,
+      ),
+      unselectedLabelStyle: const TextStyle(
+        fontWeight: FontWeight.w500,
+        fontSize: 10,
+      ),
       iconSize: 22,
       items: [
-        const BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home_rounded), label: 'Home'),
-        const BottomNavigationBarItem(icon: Icon(Icons.grid_view_outlined), activeIcon: Icon(Icons.grid_view_rounded), label: 'Categories'),
-        const BottomNavigationBarItem(icon: Icon(Icons.local_mall_outlined), activeIcon: Icon(Icons.local_mall_rounded), label: 'Products'),
+        const BottomNavigationBarItem(
+          icon: Icon(Icons.home_outlined),
+          activeIcon: Icon(Icons.home_rounded),
+          label: 'Home',
+        ),
+        const BottomNavigationBarItem(
+          icon: Icon(Icons.grid_view_outlined),
+          activeIcon: Icon(Icons.grid_view_rounded),
+          label: 'Categories',
+        ),
+        const BottomNavigationBarItem(
+          icon: Icon(Icons.local_mall_outlined),
+          activeIcon: Icon(Icons.local_mall_rounded),
+          label: 'Products',
+        ),
         BottomNavigationBarItem(
           icon: ValueListenableBuilder<int>(
             valueListenable: CartManager.cartCountNotifier,
@@ -2176,12 +3006,27 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 const Icon(Icons.shopping_cart_outlined),
                 if (count > 0)
                   Positioned(
-                    top: -4, right: -6,
+                    top: -4,
+                    right: -6,
                     child: Container(
                       padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
-                      constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
-                      child: Text('$count', style: const TextStyle(fontSize: 8, color: Colors.white, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 14,
+                        minHeight: 14,
+                      ),
+                      child: Text(
+                        '$count',
+                        style: const TextStyle(
+                          fontSize: 8,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
               ],
@@ -2195,12 +3040,27 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 const Icon(Icons.shopping_cart_rounded),
                 if (count > 0)
                   Positioned(
-                    top: -4, right: -6,
+                    top: -4,
+                    right: -6,
                     child: Container(
                       padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
-                      constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
-                      child: Text('$count', style: const TextStyle(fontSize: 8, color: Colors.white, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 14,
+                        minHeight: 14,
+                      ),
+                      child: Text(
+                        '$count',
+                        style: const TextStyle(
+                          fontSize: 8,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
               ],
@@ -2208,7 +3068,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           ),
           label: 'Cart',
         ),
-        const BottomNavigationBarItem(icon: Icon(Icons.person_outline_rounded), activeIcon: Icon(Icons.person_rounded), label: 'Profile'),
+        const BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline_rounded),
+          activeIcon: Icon(Icons.person_rounded),
+          label: 'Profile',
+        ),
       ],
     );
   }
@@ -2219,9 +3083,14 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     if (isDesktop) return _buildDesktopDashboardBody(theme);
 
     final filteredProducts = _allProducts.where((p) {
-      final matchesSearch = _searchQuery.isEmpty ||
-          p['name'].toString().toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          p['desc'].toString().toLowerCase().contains(_searchQuery.toLowerCase());
+      final matchesSearch =
+          _searchQuery.isEmpty ||
+          p['name'].toString().toLowerCase().contains(
+            _searchQuery.toLowerCase(),
+          ) ||
+          p['desc'].toString().toLowerCase().contains(
+            _searchQuery.toLowerCase(),
+          );
       return matchesSearch;
     }).toList();
 
@@ -2245,21 +3114,37 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       duration: const Duration(milliseconds: 250),
                       transitionBuilder: (child, animation) => FadeTransition(
                         opacity: animation,
-                        child: SizeTransition(sizeFactor: animation, axisAlignment: -1.0, child: child),
+                        child: SizeTransition(
+                          sizeFactor: animation,
+                          axisAlignment: -1.0,
+                          child: child,
+                        ),
                       ),
                       child: (_searchQuery.isNotEmpty || _isSearchFocused)
                           ? KeyedSubtree(
                               key: const ValueKey('suggestions_view'),
-                              child: RepaintBoundary(child: _buildSearchSuggestionsList(theme, filteredProducts)),
+                              child: RepaintBoundary(
+                                child: _buildSearchSuggestionsList(
+                                  theme,
+                                  filteredProducts,
+                                ),
+                              ),
                             )
                           : Column(
                               key: const ValueKey('default_view'),
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                RepaintBoundary(child: _buildBestSellersSection(theme, false)),
+                                RepaintBoundary(
+                                  child: _buildBestSellersSection(theme, false),
+                                ),
                                 _buildCategorySection(theme),
                                 _buildOfferBannerSlider(theme, false),
-                                RepaintBoundary(child: _buildProductGrid(theme, filteredProducts)),
+                                RepaintBoundary(
+                                  child: _buildProductGrid(
+                                    theme,
+                                    filteredProducts,
+                                  ),
+                                ),
                               ],
                             ),
                     ),
@@ -2282,24 +3167,37 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       child: TextField(
         controller: _searchController,
         focusNode: _searchFocusNode,
-        onTap: () => _scrollController.animateTo(0.0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut),
+        onTap: () => _scrollController.animateTo(
+          0.0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        ),
         onChanged: (val) => setState(() => _searchQuery = val),
         decoration: InputDecoration(
           hintText: 'Search products...',
           prefixIcon: (_isSearchFocused || _searchQuery.isNotEmpty)
               ? IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    color: AppColors.textPrimary,
+                  ),
                   onPressed: () {
                     _searchController.clear();
                     _searchFocusNode.unfocus();
-                    setState(() { _searchQuery = ''; _isSearchFocused = false; });
+                    setState(() {
+                      _searchQuery = '';
+                      _isSearchFocused = false;
+                    });
                   },
                 )
               : const Icon(Icons.search, color: AppColors.textLight),
           suffixIcon: _searchQuery.isNotEmpty
               ? IconButton(
                   icon: const Icon(Icons.clear, color: AppColors.textLight),
-                  onPressed: () { _searchController.clear(); setState(() => _searchQuery = ''); },
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
                 )
               : null,
           filled: true,
@@ -2307,12 +3205,15 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
           // ✅ FIX: Only enabledBorder + focusedBorder - NO duplicate border
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14), 
-            borderSide: const BorderSide(color: AppColors.border)
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.border),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
+            borderSide: BorderSide(
+              color: theme.colorScheme.primary,
+              width: 1.5,
+            ),
           ),
           // ⚠️ NO 'border' property here - that causes duplicate rectangle!
         ),
@@ -2331,11 +3232,30 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Categories', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+              const Text(
+                'Categories',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               GestureDetector(
-                onTap: () => Navigator.push(context, MaterialPageRoute(
-                  builder: (context) => CategoriesListScreen(categories: _categories))),
-                child: Text('View All', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        CategoriesListScreen(categories: _categories),
+                  ),
+                ),
+                child: Text(
+                  'View All',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
               ),
             ],
           ),
@@ -2351,12 +3271,15 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 final cat = _categories[index];
                 final imageUrl = _getCategoryImage(cat['categories_image']);
                 return GestureDetector(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(
-                    builder: (context) => ProductsListScreen(
-                      categoryId: cat['id'],
-                      subcategoryName: cat['categories_name'] ?? 'Category',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ProductsListScreen(
+                        categoryId: cat['id'],
+                        subcategoryName: cat['categories_name'] ?? 'Category',
+                      ),
                     ),
-                  )),
+                  ),
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 12),
                     child: Column(
@@ -2365,23 +3288,44 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                         Container(
                           padding: const EdgeInsets.all(3),
                           child: ClipOval(
-                            child: Image.network(imageUrl, width: 54, height: 54, fit: BoxFit.cover,
-                              cacheWidth: 120, cacheHeight: 120,
-                              errorBuilder: (context, error, stackTrace) => Container(
-                                width: 54, height: 54,
-                                color: theme.colorScheme.primary.withOpacity(0.05),
-                                child: Icon(_getCategoryIcon(cat['categories_name'] ?? ''),
-                                  color: theme.colorScheme.primary, size: 24),
-                              ),
+                            child: Image.network(
+                              imageUrl,
+                              width: 54,
+                              height: 54,
+                              fit: BoxFit.cover,
+                              cacheWidth: 120,
+                              cacheHeight: 120,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Container(
+                                    width: 54,
+                                    height: 54,
+                                    color: theme.colorScheme.primary
+                                        .withOpacity(0.05),
+                                    child: Icon(
+                                      _getCategoryIcon(
+                                        cat['categories_name'] ?? '',
+                                      ),
+                                      color: theme.colorScheme.primary,
+                                      size: 24,
+                                    ),
+                                  ),
                             ),
                           ),
                         ),
                         const SizedBox(height: 8),
                         SizedBox(
                           width: 80,
-                          child: Text(cat['categories_name'] ?? 'Category', textAlign: TextAlign.center,
-                            maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 12)),
+                          child: Text(
+                            cat['categories_name'] ?? 'Category',
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -2404,10 +3348,29 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Featured Products', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+              const Text(
+                'Featured Products',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               GestureDetector(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ProductsListScreen())),
-                child: Text('View All', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ProductsListScreen(),
+                  ),
+                ),
+                child: Text(
+                  'View All',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
               ),
             ],
           ),
@@ -2426,7 +3389,8 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                     childAspectRatio: 0.72,
                   ),
                   itemCount: products.length,
-                  itemBuilder: (context, index) => _buildProductCard(products[index], theme),
+                  itemBuilder: (context, index) =>
+                      _buildProductCard(products[index], theme),
                 ),
               ),
       ],
@@ -2441,13 +3405,30 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: AppColors.border.withOpacity(0.3), shape: BoxShape.circle),
-              child: const Icon(Icons.search_off_rounded, size: 48, color: AppColors.textLight),
+              decoration: BoxDecoration(
+                color: AppColors.border.withOpacity(0.3),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.search_off_rounded,
+                size: 48,
+                color: AppColors.textLight,
+              ),
             ),
             const SizedBox(height: 16),
-            const Text('No product found', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary, fontSize: 16)),
+            const Text(
+              'No product found',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+                fontSize: 16,
+              ),
+            ),
             const SizedBox(height: 6),
-            const Text('Try searching for something else.', style: TextStyle(color: AppColors.textLight, fontSize: 12)),
+            const Text(
+              'Try searching for something else.',
+              style: TextStyle(color: AppColors.textLight, fontSize: 12),
+            ),
           ],
         ),
       ),
@@ -2467,7 +3448,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
           children: [
             // Mega Menu Row
             _buildDesktopCategoryMenuRow(theme),
-            
+
             // Mega Menu + Content Stack
             Stack(
               clipBehavior: Clip.none,
@@ -2477,19 +3458,23 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                   children: [
                     // Horizontal Category Scroll
                     _buildDesktopCircularCategories(theme),
-                    
+
                     RepaintBoundary(child: _buildBannerSlider(theme)),
                     const SizedBox(height: 24),
-                    
+
                     // Best Sellers Section
-                    RepaintBoundary(child: _buildBestSellersSection(theme, true)),
+                    RepaintBoundary(
+                      child: _buildBestSellersSection(theme, true),
+                    ),
                     const SizedBox(height: 24),
-                    
-                    RepaintBoundary(child: _buildDesktopCategorySections(theme)),
+
+                    RepaintBoundary(
+                      child: _buildDesktopCategorySections(theme),
+                    ),
                     const SizedBox(height: 48),
                   ],
                 ),
-                
+
                 // Mega Menu Overlay
                 Positioned(
                   top: 0,
@@ -2515,7 +3500,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 ),
               ],
             ),
-            
+
             _buildDesktopBrandsSection(theme),
             _buildDesktopFooter(theme),
           ],
@@ -2532,7 +3517,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1.5)),
+        border: Border(
+          bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1.5),
+        ),
       ),
       child: Center(
         child: SingleChildScrollView(
@@ -2577,15 +3564,21 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                               catName,
                               style: TextStyle(
                                 fontSize: 13,
-                                fontWeight: isHovered ? FontWeight.bold : FontWeight.w600,
-                                color: isHovered ? theme.colorScheme.primary : AppColors.textPrimary,
+                                fontWeight: isHovered
+                                    ? FontWeight.bold
+                                    : FontWeight.w600,
+                                color: isHovered
+                                    ? theme.colorScheme.primary
+                                    : AppColors.textPrimary,
                               ),
                             ),
                             const SizedBox(width: 4),
                             Icon(
                               Icons.keyboard_arrow_down_rounded,
                               size: 14,
-                              color: isHovered ? theme.colorScheme.primary : AppColors.textLight,
+                              color: isHovered
+                                  ? theme.colorScheme.primary
+                                  : AppColors.textLight,
                             ),
                           ],
                         );
@@ -2603,7 +3596,7 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   Widget _buildDesktopCircularCategories(ThemeData theme) {
     if (_categories.isEmpty) return const SizedBox.shrink();
-    
+
     return RepaintBoundary(
       child: Container(
         color: Colors.white,
@@ -2617,9 +3610,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               children: List.generate(_categories.length, (index) {
                 final cat = _categories[index];
                 final int id = cat['id'];
-                final String imageUrl = _getCategoryImage(cat['categories_image']);
+                final String imageUrl = _getCategoryImage(
+                  cat['categories_image'],
+                );
                 final String name = cat['categories_name'] ?? 'Category';
-       
+
                 return Container(
                   margin: const EdgeInsets.symmetric(horizontal: 16),
                   child: InkWell(
@@ -2643,7 +3638,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                             shape: BoxShape.circle,
                             color: const Color(0xFFF8FAFC),
                             border: Border.all(
-                              color: theme.colorScheme.secondary.withOpacity(0.3),
+                              color: theme.colorScheme.secondary.withOpacity(
+                                0.3,
+                              ),
                               width: 2.5,
                             ),
                             boxShadow: [
@@ -2708,8 +3705,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       final int catId = cat['id'];
       final String catName = cat['categories_name'] ?? 'Category';
       final String catImage = _getCategoryImage(cat['categories_image']);
-      
-      final List<dynamic> catProducts = _allProducts.where((p) => p['category_id'] == catId).take(15).toList();
+
+      final List<dynamic> catProducts = _allProducts
+          .where((p) => p['category_id'] == catId)
+          .take(15)
+          .toList();
       if (catProducts.isEmpty) continue;
 
       visibleCount++;
@@ -2721,7 +3721,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: AppColors.border, width: 1),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 16, offset: const Offset(0, 4))],
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2733,21 +3739,59 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                   children: [
                     Row(
                       children: [
-                        Container(width: 4, height: 20,
-                          decoration: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(2))),
+                        Container(
+                          width: 4,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
                         const SizedBox(width: 10),
-                        Text(catName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                        Text(
+                          catName,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
                       ],
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(
-                        builder: (context) => ProductsListScreen(categoryId: catId, subcategoryName: catName))),
-                      icon: Icon(Icons.arrow_forward_rounded, size: 14, color: theme.colorScheme.primary),
-                      label: Text('View All', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ProductsListScreen(
+                            categoryId: catId,
+                            subcategoryName: catName,
+                          ),
+                        ),
+                      ),
+                      icon: Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: theme.colorScheme.primary,
+                      ),
+                      label: Text(
+                        'View All',
+                        style: TextStyle(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: theme.colorScheme.primary, width: 1.5),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        side: BorderSide(
+                          color: theme.colorScheme.primary,
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
                       ),
                     ),
                   ],
@@ -2768,16 +3812,22 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                           onExit: (_) => _categoriesHovered[catId] = false,
                           child: GridView.builder(
                             controller: _categoryScrollControllers[catId],
-                            physics: catProducts.length > 3 ? const BouncingScrollPhysics() : const NeverScrollableScrollPhysics(),
+                            physics: catProducts.length > 3
+                                ? const BouncingScrollPhysics()
+                                : const NeverScrollableScrollPhysics(),
                             scrollDirection: Axis.horizontal,
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 1,
-                              mainAxisSpacing: 16,
-                              childAspectRatio: 1.22,
-                            ),
-                            itemCount: catProducts.length > 3 ? 100000 : catProducts.length,
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 1,
+                                  mainAxisSpacing: 16,
+                                  childAspectRatio: 1.22,
+                                ),
+                            itemCount: catProducts.length > 3
+                                ? 100000
+                                : catProducts.length,
                             itemBuilder: (context, index) {
-                              final prod = catProducts[index % catProducts.length];
+                              final prod =
+                                  catProducts[index % catProducts.length];
                               return BestSellerProductCard(
                                 item: {"product": prod},
                                 theme: theme,
@@ -2785,17 +3835,28 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                                 showBestsellerBadge: false,
                                 showVariants: false,
                                 productImageUrl: _baseProductImageUrl,
-                                productVariantImageUrl: _baseProductVariantImageUrl,
+                                productVariantImageUrl:
+                                    _baseProductVariantImageUrl,
                                 noImageUrl: _baseNoImageUrl,
                                 baseProductImageUrl: _baseProductImageUrl,
-                                baseProductVariantImageUrl: _baseProductVariantImageUrl,
+                                baseProductVariantImageUrl:
+                                    _baseProductVariantImageUrl,
                                 baseNoImageUrl: _baseNoImageUrl,
                                 onTap: (productForNav) {
-                                  Navigator.push(context, MaterialPageRoute(
-                                    builder: (context) => ProductDetailScreen(product: productForNav),
-                                  )).then((_) { CartManager.updateCartCount(); _loadCart(); });
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => ProductDetailScreen(
+                                        product: productForNav,
+                                      ),
+                                    ),
+                                  ).then((_) {
+                                    CartManager.updateCartCount();
+                                    _loadCart();
+                                  });
                                 },
-                                onAddToCart: (product, selectedVariant) => _addToCartDirect(product, selectedVariant),
+                                onAddToCart: (product, selectedVariant) =>
+                                    _addToCartDirect(product, selectedVariant),
                               );
                             },
                           ),
@@ -2811,36 +3872,56 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       );
 
       if (visibleCount == 2) {
-        children.add(RepaintBoundary(child: _buildOfferBannerSlider(theme, true)));
+        children.add(
+          RepaintBoundary(child: _buildOfferBannerSlider(theme, true)),
+        );
       }
     }
 
     if (visibleCount == 1) {
-      children.add(RepaintBoundary(child: _buildOfferBannerSlider(theme, true)));
+      children.add(
+        RepaintBoundary(child: _buildOfferBannerSlider(theme, true)),
+      );
     }
 
-    return Column(
-      children: children,
-    );
+    return Column(children: children);
   }
 
-  Widget _buildCategoryBanner(ThemeData theme, String catName, String catImage) {
+  Widget _buildCategoryBanner(
+    ThemeData theme,
+    String catName,
+    String catImage,
+  ) {
     return Container(
       width: 250,
       height: 380,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: Stack(
           children: [
             Positioned.fill(
-              child: Image.network(catImage, fit: BoxFit.cover, cacheWidth: 350,
+              child: Image.network(
+                catImage,
+                fit: BoxFit.cover,
+                cacheWidth: 350,
                 errorBuilder: (c, e, s) => Container(
                   color: theme.colorScheme.primary.withOpacity(0.1),
-                  child: Icon(Icons.broken_image, size: 48, color: theme.colorScheme.primary)),
+                  child: Icon(
+                    Icons.broken_image,
+                    size: 48,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
               ),
             ),
             Positioned.fill(
@@ -2860,9 +3941,19 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text(catName, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                  Text(
+                    catName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                   const SizedBox(height: 6),
-                  const Text('Special Deals', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  const Text(
+                    'Special Deals',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
                 ],
               ),
             ),
@@ -2876,8 +3967,6 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   Widget _buildDesktopBrandsSection(ThemeData theme) {
     if (_brands.isEmpty) return const SizedBox.shrink();
-    const baseBrandImageUrl = 'https://agsdemo.in/singlemartapi/public/assets/images/brand_images/';
-
     return Container(
       width: double.infinity,
       color: const Color(0xFFF8F9FF),
@@ -2889,20 +3978,37 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             padding: const EdgeInsets.symmetric(horizontal: 40),
             child: Row(
               children: [
-                Container(width: 4, height: 24,
+                Container(
+                  width: 4,
+                  height: 24,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [theme.colorScheme.primary, theme.colorScheme.secondary]),
+                    gradient: LinearGradient(
+                      colors: [
+                        theme.colorScheme.primary,
+                        theme.colorScheme.secondary,
+                      ],
+                    ),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Text('Shop by Brands', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                const Text(
+                  'Shop by Brands',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
                 const Spacer(),
                 TextButton.icon(
                   onPressed: () => setState(() => _currentTabIndex = 1),
                   icon: const Icon(Icons.arrow_forward_rounded, size: 16),
                   label: const Text('View All'),
-                  style: TextButton.styleFrom(foregroundColor: theme.colorScheme.primary, textStyle: const TextStyle(fontWeight: FontWeight.w600)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.primary,
+                    textStyle: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
@@ -2916,9 +4022,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               itemCount: _brands.length,
               itemBuilder: (context, index) {
                 final brand = _brands[index];
-                final name = brand['brands_name'] ?? brand['brand_name'] ?? 'Brand';
+                final name =
+                    brand['brands_name'] ?? brand['brand_name'] ?? 'Brand';
                 final imgFile = brand['brands_image'] ?? brand['brand_image'];
-                final imgUrl = (imgFile != null && imgFile.isNotEmpty) ? '$baseBrandImageUrl$imgFile' : '';
+                final imgUrl = _imageUrl(_baseBrandImageUrl, imgFile);
 
                 return MouseRegion(
                   cursor: SystemMouseCursors.click,
@@ -2931,21 +4038,43 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                         mainAxisAlignment: MainAxisAlignment.start,
                         children: [
                           Container(
-                            width: 90, height: 90,
+                            width: 90,
+                            height: 90,
                             decoration: BoxDecoration(
                               color: Colors.white,
                               shape: BoxShape.circle,
-                              boxShadow: [BoxShadow(color: theme.colorScheme.primary.withOpacity(0.08), blurRadius: 16, offset: const Offset(0, 6))],
+                              boxShadow: [
+                                BoxShadow(
+                                  color: theme.colorScheme.primary.withOpacity(
+                                    0.08,
+                                  ),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
                             ),
                             padding: const EdgeInsets.all(18),
                             child: imgUrl.isNotEmpty
-                                ? Image.network(imgUrl, fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) => _buildBrandInitialAvatar(name, theme))
+                                ? Image.network(
+                                    imgUrl,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) =>
+                                        _buildBrandInitialAvatar(name, theme),
+                                  )
                                 : _buildBrandInitialAvatar(name, theme),
                           ),
                           const SizedBox(height: 14),
-                          Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                            maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+                          Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                          ),
                         ],
                       ),
                     ),
@@ -2965,20 +4094,33 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(
-          colors: [theme.colorScheme.primary.withOpacity(0.12), theme.colorScheme.secondary.withOpacity(0.12)],
+          colors: [
+            theme.colorScheme.primary.withOpacity(0.12),
+            theme.colorScheme.secondary.withOpacity(0.12),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
       ),
       child: Center(
-        child: Text(initial, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: theme.colorScheme.primary)),
+        child: Text(
+          initial,
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w900,
+            color: theme.colorScheme.primary,
+          ),
+        ),
       ),
     );
   }
 
   // ==================== SEARCH SUGGESTIONS ====================
 
-  Widget _buildSearchSuggestionsList(ThemeData theme, List<dynamic> matchedProducts) {
+  Widget _buildSearchSuggestionsList(
+    ThemeData theme,
+    List<dynamic> matchedProducts,
+  ) {
     final isQueryEmpty = _searchQuery.isEmpty;
 
     if (isQueryEmpty) {
@@ -2988,15 +4130,27 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(padding: EdgeInsets.fromLTRB(20, 16, 20, 12),
-            child: Text('Recommended for You', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary))),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 12),
+            child: Text(
+              'Recommended for You',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
           SizedBox(
             height: 185,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: recommendedProducts.length,
-              itemBuilder: (context, index) => _buildRecommendedProductCard(recommendedProducts[index], theme),
+              itemBuilder: (context, index) => _buildRecommendedProductCard(
+                recommendedProducts[index],
+                theme,
+              ),
             ),
           ),
         ],
@@ -3012,13 +4166,30 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             children: [
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: AppColors.border.withOpacity(0.3), shape: BoxShape.circle),
-                child: const Icon(Icons.search_off_rounded, size: 48, color: AppColors.textLight),
+                decoration: BoxDecoration(
+                  color: AppColors.border.withOpacity(0.3),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.search_off_rounded,
+                  size: 48,
+                  color: AppColors.textLight,
+                ),
               ),
               const SizedBox(height: 16),
-              const Text('No matching products found', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary, fontSize: 16)),
+              const Text(
+                'No matching products found',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                  fontSize: 16,
+                ),
+              ),
               const SizedBox(height: 6),
-              const Text('Try searching for something else.', style: TextStyle(color: AppColors.textLight, fontSize: 13)),
+              const Text(
+                'Try searching for something else.',
+                style: TextStyle(color: AppColors.textLight, fontSize: 13),
+              ),
             ],
           ),
         ),
@@ -3028,8 +4199,17 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
-          child: Text('Search Results', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textLight))),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
+          child: Text(
+            'Search Results',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textLight,
+            ),
+          ),
+        ),
         ListView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -3038,31 +4218,75 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             final prod = matchedProducts[index];
             final imageUrl = _getProductImage(prod);
             return Container(
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border, width: 0.8))),
+              decoration: const BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: AppColors.border, width: 0.8),
+                ),
+              ),
               child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 leading: ClipRRect(
                   borderRadius: BorderRadius.circular(6),
-                  child: Image.network(imageUrl, width: 36, height: 36, fit: BoxFit.cover,
+                  child: Image.network(
+                    imageUrl,
+                    width: 36,
+                    height: 36,
+                    fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) => Container(
-                      width: 36, height: 36,
+                      width: 36,
+                      height: 36,
                       color: theme.colorScheme.primary.withOpacity(0.05),
-                      child: Icon(_getCategoryIcon(prod['image'] ?? ''), color: theme.colorScheme.primary, size: 20)),
+                      child: Icon(
+                        _getCategoryIcon(prod['image'] ?? ''),
+                        color: theme.colorScheme.primary,
+                        size: 20,
+                      ),
+                    ),
                   ),
                 ),
-                title: _buildHighlightedText(prod['name'] ?? 'Product Name', _searchQuery,
-                  const TextStyle(fontSize: 13.0, color: AppColors.textLight, fontWeight: FontWeight.normal),
-                  const TextStyle(fontSize: 13.0, color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
+                title: _buildHighlightedText(
+                  prod['name'] ?? 'Product Name',
+                  _searchQuery,
+                  const TextStyle(
+                    fontSize: 13.0,
+                    color: AppColors.textLight,
+                    fontWeight: FontWeight.normal,
+                  ),
+                  const TextStyle(
+                    fontSize: 13.0,
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 2.0),
-                  child: Text("₹${(prod['price'] is num ? prod['price'] : double.tryParse(prod['price']?.toString() ?? '0') ?? 0.0).toStringAsFixed(2)}",
-                    style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.primary, fontSize: 12)),
+                  child: Text(
+                    "₹${(prod['price'] is num ? prod['price'] : double.tryParse(prod['price']?.toString() ?? '0') ?? 0.0).toStringAsFixed(2)}",
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.primary,
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
-                trailing: const Icon(Icons.call_made_rounded, color: AppColors.textMuted, size: 16),
+                trailing: const Icon(
+                  Icons.call_made_rounded,
+                  color: AppColors.textMuted,
+                  size: 16,
+                ),
                 onTap: () {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (context) => ProductDetailScreen(product: prod),
-                  )).then((_) { CartManager.updateCartCount(); _loadCart(); });
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ProductDetailScreen(product: prod),
+                    ),
+                  ).then((_) {
+                    CartManager.updateCartCount();
+                    _loadCart();
+                  });
                 },
               ),
             );
@@ -3074,7 +4298,9 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   Widget _buildRecommendedProductCard(dynamic prod, ThemeData theme) {
     final imageUrl = _getProductImage(prod);
-    final price = prod['price'] is num ? (prod['price'] as num).toDouble() : double.tryParse(prod['price']?.toString() ?? '0') ?? 0.0;
+    final price = prod['price'] is num
+        ? (prod['price'] as num).toDouble()
+        : double.tryParse(prod['price']?.toString() ?? '0') ?? 0.0;
 
     return Container(
       width: 130,
@@ -3083,16 +4309,28 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border, width: 1.0),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 6, offset: const Offset(0, 3))],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () {
-            Navigator.push(context, MaterialPageRoute(
-              builder: (context) => ProductDetailScreen(product: prod),
-            )).then((_) { CartManager.updateCartCount(); _loadCart(); });
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ProductDetailScreen(product: prod),
+              ),
+            ).then((_) {
+              CartManager.updateCartCount();
+              _loadCart();
+            });
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3100,10 +4338,19 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               Expanded(
                 child: Container(
                   width: double.infinity,
-                  decoration: BoxDecoration(color: theme.colorScheme.primary.withOpacity(0.05)),
-                  child: Image.network(imageUrl, fit: BoxFit.contain,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withOpacity(0.05),
+                  ),
+                  child: Image.network(
+                    imageUrl,
+                    fit: BoxFit.contain,
                     errorBuilder: (context, error, stackTrace) => Center(
-                      child: Icon(_getCategoryIcon(prod['image'] ?? ''), color: theme.colorScheme.primary, size: 32)),
+                      child: Icon(
+                        _getCategoryIcon(prod['image'] ?? ''),
+                        color: theme.colorScheme.primary,
+                        size: 32,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -3112,10 +4359,25 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(prod['name'] ?? 'Product Name', maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                    Text(
+                      prod['name'] ?? 'Product Name',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    Text("₹${price.toStringAsFixed(2)}", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: theme.colorScheme.primary)),
+                    Text(
+                      "₹${price.toStringAsFixed(2)}",
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -3126,15 +4388,30 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     );
   }
 
-  Widget _buildHighlightedText(String text, String query, TextStyle baseStyle, TextStyle highlightStyle) {
+  Widget _buildHighlightedText(
+    String text,
+    String query,
+    TextStyle baseStyle,
+    TextStyle highlightStyle,
+  ) {
     if (query.isEmpty) {
-      return Text(text, style: baseStyle, maxLines: 1, overflow: TextOverflow.ellipsis);
+      return Text(
+        text,
+        style: baseStyle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
     }
     final textLower = text.toLowerCase();
     final queryLower = query.toLowerCase();
     final startIndex = textLower.indexOf(queryLower);
     if (startIndex == -1) {
-      return Text(text, style: baseStyle, maxLines: 1, overflow: TextOverflow.ellipsis);
+      return Text(
+        text,
+        style: baseStyle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
     }
     final endIndex = startIndex + query.length;
 
@@ -3145,7 +4422,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         style: baseStyle,
         children: [
           if (startIndex > 0) TextSpan(text: text.substring(0, startIndex)),
-          TextSpan(text: text.substring(startIndex, endIndex), style: highlightStyle),
+          TextSpan(
+            text: text.substring(startIndex, endIndex),
+            style: highlightStyle,
+          ),
           if (endIndex < text.length) TextSpan(text: text.substring(endIndex)),
         ],
       ),
@@ -3156,17 +4436,27 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
 
   Widget _buildProductCard(Map<String, dynamic> product, ThemeData theme) {
     final imageUrl = _getProductImage(product);
-    final price = product['price'] is num ? (product['price'] as num).toDouble() : double.tryParse(product['price']?.toString() ?? '0') ?? 0.0;
-    final originalPrice = product['original_price'] is num ? (product['original_price'] as num).toDouble() : null;
+    final price = product['price'] is num
+        ? (product['price'] as num).toDouble()
+        : double.tryParse(product['price']?.toString() ?? '0') ?? 0.0;
+    final originalPrice = product['original_price'] is num
+        ? (product['original_price'] as num).toDouble()
+        : null;
     final hasDiscount = originalPrice != null && originalPrice > price;
     final brandName = _getBrandName(product['brand_id']);
     final prodName = product['name'] ?? 'Product Name';
 
     return GestureDetector(
       onTap: () {
-        Navigator.push(context, MaterialPageRoute(
-          builder: (context) => ProductDetailScreen(product: product),
-        )).then((_) { CartManager.updateCartCount(); _loadCart(); });
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ProductDetailScreen(product: product),
+          ),
+        ).then((_) {
+          CartManager.updateCartCount();
+          _loadCart();
+        });
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3186,10 +4476,20 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                     Positioned.fill(
                       child: Padding(
                         padding: const EdgeInsets.all(12.0),
-                        child: Image.network(imageUrl, fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            color: theme.colorScheme.primary.withOpacity(0.05),
-                            child: Icon(_getCategoryIcon(product['image'] ?? ''), size: 40, color: theme.colorScheme.primary)),
+                        child: Image.network(
+                          imageUrl,
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                color: theme.colorScheme.primary.withOpacity(
+                                  0.05,
+                                ),
+                                child: Icon(
+                                  _getCategoryIcon(product['image'] ?? ''),
+                                  size: 40,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
                         ),
                       ),
                     ),
@@ -3208,8 +4508,20 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                 style: const TextStyle(fontSize: 13.0, height: 1.2),
                 children: [
                   if (brandName.isNotEmpty)
-                    TextSpan(text: '$brandName ', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.textPrimary)),
-                  TextSpan(text: prodName, style: const TextStyle(fontWeight: FontWeight.w500, color: AppColors.textLight)),
+                    TextSpan(
+                      text: '$brandName ',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  TextSpan(
+                    text: prodName,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textLight,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -3222,10 +4534,24 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
               textBaseline: TextBaseline.alphabetic,
               children: [
                 if (hasDiscount) ...[
-                  Text(_formatNumber(originalPrice.round()), style: const TextStyle(fontSize: 12, color: AppColors.textLight, decoration: TextDecoration.lineThrough)),
+                  Text(
+                    _formatNumber(originalPrice.round()),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textLight,
+                      decoration: TextDecoration.lineThrough,
+                    ),
+                  ),
                   const SizedBox(width: 6),
                 ],
-                Text("₹${_formatNumber(price.round())}", style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.textPrimary)),
+                Text(
+                  "₹${_formatNumber(price.round())}",
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ],
             ),
           ),
@@ -3238,13 +4564,21 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   void _subscribeNewsletter() async {
     final email = _newsletterEmailController.text.trim();
     if (email.isEmpty) {
-      ShowSnackBar.show(context, 'Please enter an email address', isError: true);
+      ShowSnackBar.show(
+        context,
+        'Please enter an email address',
+        isError: true,
+      );
       return;
     }
 
     final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
     if (!emailRegex.hasMatch(email)) {
-      ShowSnackBar.show(context, 'Please enter a valid email address', isError: true);
+      ShowSnackBar.show(
+        context,
+        'Please enter a valid email address',
+        isError: true,
+      );
       return;
     }
 
@@ -3255,7 +4589,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     try {
       final response = await ApiService.createNewsletter(email);
       if (response.statusCode == 200 || response.statusCode == 201) {
-        ShowSnackBar.show(context, 'Subscribed successfully to newsletter!', isError: false);
+        ShowSnackBar.show(
+          context,
+          'Subscribed successfully to newsletter!',
+          isError: false,
+        );
         _newsletterEmailController.clear();
       } else {
         String errorMsg = 'Subscription failed. Please try again.';
@@ -3268,7 +4606,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         ShowSnackBar.show(context, errorMsg, isError: true);
       }
     } catch (e) {
-      ShowSnackBar.show(context, 'An error occurred. Please check your connection.', isError: true);
+      ShowSnackBar.show(
+        context,
+        'An error occurred. Please check your connection.',
+        isError: true,
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -3287,7 +4629,11 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [Color(0xFF0F172A), Color(0xFF1E293B)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+        gradient: LinearGradient(
+          colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3296,26 +4642,48 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 28),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [theme.colorScheme.primary, theme.colorScheme.secondary]),
+              gradient: LinearGradient(
+                colors: [
+                  theme.colorScheme.primary,
+                  theme.colorScheme.secondary,
+                ],
+              ),
             ),
             child: Row(
               children: [
-                const Icon(Icons.mail_outline_rounded, color: Colors.white, size: 28),
+                const Icon(
+                  Icons.mail_outline_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
                 const SizedBox(width: 16),
                 const Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Subscribe to our Newsletter', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                      Text('Get the latest deals, offers & new arrivals straight to your inbox.',
-                        style: TextStyle(color: Colors.white70, fontSize: 13)),
+                      Text(
+                        'Subscribe to our Newsletter',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Get the latest deals, offers & new arrivals straight to your inbox.',
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 24),
                 Container(
-                  width: 320, height: 46,
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(30)),
+                  width: 320,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(30),
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -3326,7 +4694,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                             keyboardType: TextInputType.emailAddress,
                             decoration: const InputDecoration(
                               hintText: 'Enter your email address',
-                              hintStyle: TextStyle(fontSize: 13, color: Colors.grey),
+                              hintStyle: TextStyle(
+                                fontSize: 13,
+                                color: Colors.grey,
+                              ),
                               border: InputBorder.none,
                             ),
                             style: const TextStyle(fontSize: 14),
@@ -3338,7 +4709,10 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                         child: Container(
                           height: 46,
                           padding: const EdgeInsets.symmetric(horizontal: 20),
-                          decoration: BoxDecoration(color: AppColors.textPrimary, borderRadius: BorderRadius.circular(30)),
+                          decoration: BoxDecoration(
+                            color: AppColors.textPrimary,
+                            borderRadius: BorderRadius.circular(30),
+                          ),
                           alignment: Alignment.center,
                           child: _isSubscribing
                               ? const SizedBox(
@@ -3346,10 +4720,19 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                                   height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
                                   ),
                                 )
-                              : const Text('Subscribe', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                              : const Text(
+                                  'Subscribe',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
                         ),
                       ),
                     ],
@@ -3373,18 +4756,40 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(colors: [theme.colorScheme.primary, theme.colorScheme.secondary]),
+                              gradient: LinearGradient(
+                                colors: [
+                                  theme.colorScheme.primary,
+                                  theme.colorScheme.secondary,
+                                ],
+                              ),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.shopping_bag_rounded, color: Colors.white, size: 22),
+                            child: const Icon(
+                              Icons.shopping_bag_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
                           ),
                           const SizedBox(width: 10),
-                          const Text('SingleMart', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
+                          const Text(
+                            'SingleMart',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 18),
-                      const Text('Your one-stop destination for all local neighborhood deals with zero delivery fees.',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14, height: 1.7)),
+                      const Text(
+                        'Your one-stop destination for all local neighborhood deals with zero delivery fees.',
+                        style: TextStyle(
+                          color: Color(0xFF94A3B8),
+                          fontSize: 14,
+                          height: 1.7,
+                        ),
+                      ),
                       const SizedBox(height: 24),
                       Row(
                         children: [
@@ -3396,13 +4801,25 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                       const SizedBox(height: 28),
                       Row(
                         children: [
-                          _buildSocialIcon(Icons.facebook, 'https://facebook.com'),
+                          _buildSocialIcon(
+                            Icons.facebook,
+                            'https://facebook.com',
+                          ),
                           const SizedBox(width: 10),
-                          _buildSocialIcon(Icons.camera_alt_rounded, 'https://instagram.com'),
+                          _buildSocialIcon(
+                            Icons.camera_alt_rounded,
+                            'https://instagram.com',
+                          ),
                           const SizedBox(width: 10),
-                          _buildSocialIcon(Icons.alternate_email, 'https://twitter.com'),
+                          _buildSocialIcon(
+                            Icons.alternate_email,
+                            'https://twitter.com',
+                          ),
                           const SizedBox(width: 10),
-                          _buildSocialIcon(Icons.play_circle_outline_rounded, 'https://youtube.com'),
+                          _buildSocialIcon(
+                            Icons.play_circle_outline_rounded,
+                            'https://youtube.com',
+                          ),
                         ],
                       ),
                     ],
@@ -3415,16 +4832,32 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildFooterHeading('Quick Links'),
-                      _buildFooterLink('Home', () => setState(() => _currentTabIndex = 0)),
-                      _buildFooterLink('All Categories', () => setState(() => _currentTabIndex = 1)),
-                      _buildFooterLink('Featured Products', () => setState(() => _currentTabIndex = 2)),
-                      _buildFooterLink('My Cart', () => setState(() => _currentTabIndex = 3)),
+                      _buildFooterLink(
+                        'Home',
+                        () => setState(() => _currentTabIndex = 0),
+                      ),
+                      _buildFooterLink(
+                        'All Categories',
+                        () => setState(() => _currentTabIndex = 1),
+                      ),
+                      _buildFooterLink(
+                        'Featured Products',
+                        () => setState(() => _currentTabIndex = 2),
+                      ),
+                      _buildFooterLink(
+                        'My Cart',
+                        () => setState(() => _currentTabIndex = 3),
+                      ),
                       _buildFooterLink('My Profile', () {
                         if (_isLoggedIn) {
                           setState(() => _currentTabIndex = 4);
                         } else {
-                          Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginScreen()))
-                              .then((_) => _loadSession());
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const LoginScreen(),
+                            ),
+                          ).then((_) => _loadSession());
                         }
                       }),
                     ],
@@ -3437,15 +4870,21 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildFooterHeading('Top Categories'),
-                      ...topCategories.map((c) => _buildFooterLink(
-                        c['categories_name'] ?? 'Category',
-                        () => Navigator.push(context, MaterialPageRoute(
-                          builder: (context) => ProductsListScreen(
-                            categoryId: c['id'],
-                            subcategoryName: c['categories_name'] ?? 'Category',
+                      ...topCategories.map(
+                        (c) => _buildFooterLink(
+                          c['categories_name'] ?? 'Category',
+                          () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => ProductsListScreen(
+                                categoryId: c['id'],
+                                subcategoryName:
+                                    c['categories_name'] ?? 'Category',
+                              ),
+                            ),
                           ),
-                        )),
-                      )),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -3456,10 +4895,12 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildFooterHeading('Top Brands'),
-                      ...topBrands.map((b) => _buildFooterLink(
-                        b['brands_name'] ?? b['brand_name'] ?? 'Brand',
-                        () {},
-                      )),
+                      ...topBrands.map(
+                        (b) => _buildFooterLink(
+                          b['brands_name'] ?? b['brand_name'] ?? 'Brand',
+                          () {},
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -3470,9 +4911,18 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildFooterHeading('Contact Us'),
-                      _buildFooterContactRow(Icons.email_outlined, 'support@singlemart.in'),
-                      _buildFooterContactRow(Icons.phone_outlined, '+91 98765 43210'),
-                      _buildFooterContactRow(Icons.location_on_outlined, 'Bengaluru, Karnataka\nIndia - 560001'),
+                      _buildFooterContactRow(
+                        Icons.email_outlined,
+                        'support@singlemart.in',
+                      ),
+                      _buildFooterContactRow(
+                        Icons.phone_outlined,
+                        '+91 98765 43210',
+                      ),
+                      _buildFooterContactRow(
+                        Icons.location_on_outlined,
+                        'Bengaluru, Karnataka\nIndia - 560001',
+                      ),
                     ],
                   ),
                 ),
@@ -3484,8 +4934,13 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
             child: Row(
               children: [
-                Text('© ${DateTime.now().year} SingleMart Technologies Pvt. Ltd. All rights reserved.',
-                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+                Text(
+                  '© ${DateTime.now().year} SingleMart Technologies Pvt. Ltd. All rights reserved.',
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 13,
+                  ),
+                ),
                 const Spacer(),
                 _buildFooterBottomLink('Privacy Policy'),
                 const SizedBox(width: 24),
@@ -3503,7 +4958,14 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
   Widget _buildFooterHeading(String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 
@@ -3515,7 +4977,16 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
         children: [
           Icon(icon, color: const Color(0xFF64748B), size: 16),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13, height: 1.5))),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: Color(0xFF94A3B8),
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -3538,8 +5009,18 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Download on', style: TextStyle(color: Colors.white54, fontSize: 9)),
-              Text(store, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+              const Text(
+                'Download on',
+                style: TextStyle(color: Colors.white54, fontSize: 9),
+              ),
+              Text(
+                store,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
           ),
         ],
@@ -3552,7 +5033,15 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: () {},
-        child: Text(title, style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, decoration: TextDecoration.underline, decorationColor: Color(0xFF64748B))),
+        child: Text(
+          title,
+          style: const TextStyle(
+            color: Color(0xFF64748B),
+            fontSize: 13,
+            decoration: TextDecoration.underline,
+            decorationColor: Color(0xFF64748B),
+          ),
+        ),
       ),
     );
   }
@@ -3562,8 +5051,15 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       padding: const EdgeInsets.only(bottom: 4.0),
       child: TextButton(
         onPressed: onTap,
-        style: TextButton.styleFrom(foregroundColor: Colors.white70, padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 0), alignment: Alignment.centerLeft),
-        child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white70,
+          padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 0),
+          alignment: Alignment.centerLeft,
+        ),
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        ),
       ),
     );
   }
@@ -3573,8 +5069,12 @@ class _ECommerceHomeScreenState extends State<ECommerceHomeScreen> with SingleTi
       onTap: () => _launchUrl(url),
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        width: 36, height: 36,
-        decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), shape: BoxShape.circle),
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.1),
+          shape: BoxShape.circle,
+        ),
         child: Icon(icon, color: Colors.white, size: 18),
       ),
     );
@@ -3594,7 +5094,11 @@ class BestSellerProductCard extends StatefulWidget {
   final String baseProductVariantImageUrl;
   final String baseNoImageUrl;
   final Function(Map<String, dynamic> productForNav) onTap;
-  final Future<void> Function(Map<String, dynamic> product, Map<String, dynamic>? selectedVariant) onAddToCart;
+  final Future<void> Function(
+    Map<String, dynamic> product,
+    Map<String, dynamic>? selectedVariant,
+  )
+  onAddToCart;
   final bool showBestsellerBadge;
   final bool showVariants;
 
@@ -3652,52 +5156,96 @@ class _BestSellerProductCardState extends State<BestSellerProductCard> {
 
   void _updateImageUrls() {
     final product = widget.item['product'];
-    if (product == null) { _imageUrls = [widget.baseNoImageUrl]; return; }
+    if (product == null) {
+      _imageUrls = [widget.baseNoImageUrl];
+      return;
+    }
 
     final urls = <String>[];
-    
+
     final rootVariant = widget.item['variant'];
     final variants = product['variants'];
-    final hasVar = (product['has_variants'] == 1 || product['has_variants'] == '1') &&
-        ((variants != null && variants is List && variants.isNotEmpty) || rootVariant != null);
+    final hasVar =
+        (product['has_variants'] == 1 || product['has_variants'] == '1') &&
+        ((variants != null && variants is List && variants.isNotEmpty) ||
+            rootVariant != null);
 
     Map<String, dynamic>? activeVar;
     if (rootVariant != null) {
       activeVar = Map<String, dynamic>.from(rootVariant);
-    } else if (variants != null && variants is List && variants.isNotEmpty && _selectedVariantIndex < variants.length) {
+    } else if (variants != null &&
+        variants is List &&
+        variants.isNotEmpty &&
+        _selectedVariantIndex < variants.length) {
       activeVar = Map<String, dynamic>.from(variants[_selectedVariantIndex]);
     }
 
     if (activeVar != null) {
       final varImages = activeVar['images'];
       if (varImages is List && varImages.isNotEmpty) {
-        final baseVarUrl = widget.productVariantImageUrl.isNotEmpty ? widget.productVariantImageUrl : widget.baseProductVariantImageUrl;
+        final baseVarUrl = widget.productVariantImageUrl.isNotEmpty
+            ? widget.productVariantImageUrl
+            : widget.baseProductVariantImageUrl;
         for (var img in varImages) {
           final filename = img['product_variant_images'];
-          if (filename != null && filename.isNotEmpty) urls.add('$baseVarUrl$filename');
+          if (filename != null && filename.isNotEmpty)
+            urls.add(_joinImageUrl(baseVarUrl, filename));
         }
       }
     }
 
     final prodImages = product['images'];
     if (prodImages is List && prodImages.isNotEmpty) {
-      final baseUrl = widget.productImageUrl.isNotEmpty ? widget.productImageUrl : widget.baseProductImageUrl;
+      final baseUrl = widget.productImageUrl.isNotEmpty
+          ? widget.productImageUrl
+          : widget.baseProductImageUrl;
       for (var img in prodImages) {
         final filename = img['product_images'];
-        if (filename != null && filename.isNotEmpty) urls.add('$baseUrl$filename');
+        if (filename != null && filename.isNotEmpty)
+          urls.add(_joinImageUrl(baseUrl, filename));
       }
     }
 
-    if (urls.isEmpty) urls.add(widget.noImageUrl.isNotEmpty ? widget.noImageUrl : widget.baseNoImageUrl);
+    if (urls.isEmpty)
+      urls.add(
+        widget.noImageUrl.isNotEmpty
+            ? widget.noImageUrl
+            : widget.baseNoImageUrl,
+      );
     _imageUrls = urls;
     if (_currentImageIndex >= _imageUrls.length) _currentImageIndex = 0;
+  }
+
+  String _joinImageUrl(String baseUrl, dynamic image) {
+    final value = image?.toString().trim() ?? '';
+    if (value.isEmpty) return '';
+    if (value.startsWith('http://') || value.startsWith('https://')) {
+      return _normalizeApiImageUrl(value);
+    }
+    if (baseUrl.isEmpty) return '';
+    return '${baseUrl.endsWith('/') ? baseUrl : '$baseUrl/'}$value';
+  }
+
+  String _normalizeApiImageUrl(String value) {
+    final imageUri = Uri.tryParse(value.trim());
+    final apiUri = Uri.tryParse(ApiService.baseUrl);
+    if (imageUri == null || apiUri == null || !imageUri.hasScheme) {
+      return value.trim();
+    }
+    return imageUri.replace(scheme: apiUri.scheme).toString();
   }
 
   void _startImageCycling() {
     _imageCycleTimer?.cancel();
     if (_imageUrls.length > 1) {
-      _imageCycleTimer = Timer.periodic(const Duration(milliseconds: 1200), (timer) {
-        if (mounted) setState(() => _currentImageIndex = (_currentImageIndex + 1) % _imageUrls.length);
+      _imageCycleTimer = Timer.periodic(const Duration(milliseconds: 1200), (
+        timer,
+      ) {
+        if (mounted)
+          setState(
+            () => _currentImageIndex =
+                (_currentImageIndex + 1) % _imageUrls.length,
+          );
       });
     }
   }
@@ -3718,30 +5266,53 @@ class _BestSellerProductCardState extends State<BestSellerProductCard> {
 
     final rootVariant = widget.item['variant'];
     final variants = product['variants'];
-    final hasVar = (product['has_variants'] == 1 || product['has_variants'] == '1') &&
-        ((variants != null && variants is List && variants.isNotEmpty) || rootVariant != null);
+    final hasVar =
+        (product['has_variants'] == 1 || product['has_variants'] == '1') &&
+        ((variants != null && variants is List && variants.isNotEmpty) ||
+            rootVariant != null);
 
     dynamic activePriceSource = product;
     Map<String, dynamic>? selectedVar;
     if (rootVariant != null) {
       selectedVar = Map<String, dynamic>.from(rootVariant);
       activePriceSource = selectedVar;
-    } else if (variants != null && variants is List && variants.isNotEmpty && _selectedVariantIndex < variants.length) {
+    } else if (variants != null &&
+        variants is List &&
+        variants.isNotEmpty &&
+        _selectedVariantIndex < variants.length) {
       selectedVar = Map<String, dynamic>.from(variants[_selectedVariantIndex]);
       activePriceSource = selectedVar;
     }
 
-    final originalPrice = double.tryParse(activePriceSource['product_price']?.toString() ?? '0') ?? 0.0;
-    final discountPrice = double.tryParse(activePriceSource['product_discount_price']?.toString() ?? '0') ?? 0.0;
-    final displayPrice = (discountPrice > 0 && discountPrice < originalPrice) ? discountPrice : originalPrice;
+    final originalPrice =
+        double.tryParse(
+          activePriceSource['product_price']?.toString() ?? '0',
+        ) ??
+        0.0;
+    final discountPrice =
+        double.tryParse(
+          activePriceSource['product_discount_price']?.toString() ?? '0',
+        ) ??
+        0.0;
+    final displayPrice = (discountPrice > 0 && discountPrice < originalPrice)
+        ? discountPrice
+        : originalPrice;
     final hasDiscount = discountPrice > 0 && discountPrice < originalPrice;
-    final discountPercent = hasDiscount ? (((originalPrice - discountPrice) / originalPrice) * 100).round() : 0;
+    final discountPercent = hasDiscount
+        ? (((originalPrice - discountPrice) / originalPrice) * 100).round()
+        : 0;
 
     final categoryName = product['category']?['categories_name'] ?? '';
-    final subCategoryName = product['categories_subs_name'] ?? product['sub_category']?['categories_subs_name'] ?? '';
-    final displayCategory = categoryName.isNotEmpty && subCategoryName.isNotEmpty
+    final subCategoryName =
+        product['categories_subs_name'] ??
+        product['sub_category']?['categories_subs_name'] ??
+        '';
+    final displayCategory =
+        categoryName.isNotEmpty && subCategoryName.isNotEmpty
         ? '$categoryName • $subCategoryName'
-        : (categoryName.isNotEmpty ? categoryName : (subCategoryName.isNotEmpty ? subCategoryName : 'General'));
+        : (categoryName.isNotEmpty
+              ? categoryName
+              : (subCategoryName.isNotEmpty ? subCategoryName : 'General'));
     final cardWidth = widget.isDesktop ? 220.0 : 170.0;
 
     final productForNav = Map<String, dynamic>.from(product);
@@ -3760,15 +5331,27 @@ class _BestSellerProductCardState extends State<BestSellerProductCard> {
     final currentImgUrl = _imageUrls[_currentImageIndex];
 
     return MouseRegion(
-      onEnter: (_) { setState(() => _isHovered = true); _startImageCycling(); },
-      onExit: (_) { setState(() => _isHovered = false); _stopImageCycling(); },
+      onEnter: (_) {
+        setState(() => _isHovered = true);
+        _startImageCycling();
+      },
+      onExit: (_) {
+        setState(() => _isHovered = false);
+        _stopImageCycling();
+      },
       child: Container(
         width: cardWidth,
         margin: const EdgeInsets.only(right: 16),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 2))],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3776,40 +5359,69 @@ class _BestSellerProductCardState extends State<BestSellerProductCard> {
             Expanded(
               flex: 12,
               child: ClipRRect(
-                borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), topRight: Radius.circular(12)),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(12),
+                  topRight: Radius.circular(12),
+                ),
                 child: Stack(
                   children: [
                     Positioned.fill(
                       child: GestureDetector(
                         onTap: () => widget.onTap(productForNav),
-                        child: Image.network(currentImgUrl, fit: BoxFit.cover,
+                        child: Image.network(
+                          currentImgUrl,
+                          fit: BoxFit.cover,
                           errorBuilder: (c, e, s) => Container(
                             color: Colors.grey.shade100,
-                            child: Icon(Icons.broken_image_rounded, size: 36, color: Colors.grey.shade400)),
+                            child: Icon(
+                              Icons.broken_image_rounded,
+                              size: 36,
+                              color: Colors.grey.shade400,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                     if (widget.showBestsellerBadge)
                       Positioned(
-                        left: 8, top: 8,
+                        left: 8,
+                        top: 8,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                          decoration: BoxDecoration(color: const Color(0xFF7C3AED), borderRadius: BorderRadius.circular(4)),
-                          child: const Text('Bestseller', style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7C3AED),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'Bestseller',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
                     if (_isHovered && _imageUrls.length > 1)
                       Positioned(
-                        bottom: 8, left: 0, right: 0,
+                        bottom: 8,
+                        left: 0,
+                        right: 0,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: List.generate(_imageUrls.length, (dotIdx) {
                             final isActive = dotIdx == _currentImageIndex;
                             return Container(
                               margin: const EdgeInsets.symmetric(horizontal: 2),
-                              width: isActive ? 6 : 4, height: isActive ? 6 : 4,
+                              width: isActive ? 6 : 4,
+                              height: isActive ? 6 : 4,
                               decoration: BoxDecoration(
-                                color: isActive ? Colors.white : Colors.white.withOpacity(0.5),
+                                color: isActive
+                                    ? Colors.white
+                                    : Colors.white.withOpacity(0.5),
                                 shape: BoxShape.circle,
                               ),
                             );
@@ -3826,116 +5438,212 @@ class _BestSellerProductCardState extends State<BestSellerProductCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                    GestureDetector(
-                      onTap: () => widget.onTap(productForNav),
-                      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+                  GestureDetector(
+                    onTap: () => widget.onTap(productForNav),
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E293B),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (hasVar && widget.showVariants && rootVariant == null)
+                        Text(
+                          '${variants?.length ?? 0} Variants',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: widget.theme.colorScheme.primary,
+                          ),
+                        )
+                      else
+                        Text(
+                          displayCategory,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      if (widget.showBestsellerBadge)
+                        Text(
+                          '$totalSold sold',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey.shade500,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (shortDesc.isNotEmpty &&
+                      !(hasVar &&
+                          widget.showVariants &&
+                          rootVariant == null)) ...[
+                    Text(
+                      shortDesc,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (hasVar && widget.showVariants && rootVariant == null)
-                          Text('${variants?.length ?? 0} Variants', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: widget.theme.colorScheme.primary))
-                        else
-                          Text(displayCategory, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
-                        if (widget.showBestsellerBadge)
-                          Text('$totalSold sold', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: Colors.grey.shade500)),
-                      ],
+                  ],
+                  if (rootVariant != null) ...[
+                    _buildStaticAttributeChips(
+                      rootVariant['attribute_values'] ?? [],
                     ),
-                    const SizedBox(height: 4),
-                    if (shortDesc.isNotEmpty && !(hasVar && widget.showVariants && rootVariant == null)) ...[
-                      Text(shortDesc, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 9.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
-                      const SizedBox(height: 4),
-                    ],
-                    if (rootVariant != null) ...[
-                      _buildStaticAttributeChips(rootVariant['attribute_values'] ?? []),
-                      const SizedBox(height: 2),
-                    ] else if (hasVar && widget.showVariants && variants != null) ...[
-                      _buildVariantChipsRow(variants),
-                      const SizedBox(height: 2),
-                    ],
                     const SizedBox(height: 2),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 150),
-                      child: (_isHovered && widget.isDesktop)
-                          ? Row(
-                              key: const ValueKey('hover_buttons'),
-                              children: [
-                                Expanded(
-                                  child: SizedBox(
-                                    height: 30,
-                                    child: ElevatedButton(
-                                      onPressed: () => widget.onAddToCart(product, selectedVar),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: widget.theme.colorScheme.primary,
-                                        padding: EdgeInsets.zero,
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                        elevation: 1,
-                                      ),
-                                      child: const Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.shopping_cart_outlined, size: 12, color: Colors.white),
-                                          SizedBox(width: 4),
-                                          Text('ADD TO CART', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: Colors.white)),
-                                        ],
-                                      ),
+                  ] else if (hasVar &&
+                      widget.showVariants &&
+                      variants != null) ...[
+                    _buildVariantChipsRow(variants),
+                    const SizedBox(height: 2),
+                  ],
+                  const SizedBox(height: 2),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 150),
+                    child: (_isHovered && widget.isDesktop)
+                        ? Row(
+                            key: const ValueKey('hover_buttons'),
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 30,
+                                  child: ElevatedButton(
+                                    onPressed: () => widget.onAddToCart(
+                                      product,
+                                      selectedVar,
                                     ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                SizedBox(
-                                  width: 40, height: 30,
-                                  child: OutlinedButton(
-                                    onPressed: () => widget.onTap(productForNav),
-                                    style: OutlinedButton.styleFrom(
-                                      side: BorderSide(color: widget.theme.colorScheme.primary, width: 1.5),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor:
+                                          widget.theme.colorScheme.primary,
                                       padding: EdgeInsets.zero,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                    ),
-                                    child: Icon(Icons.visibility_outlined, size: 14, color: widget.theme.colorScheme.primary),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Row(
-                              key: const ValueKey('pricing_row'),
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Text('₹${_formatNumber(displayPrice.round())}',
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
-                                if (hasDiscount) ...[
-                                  const SizedBox(width: 4),
-                                  Text('₹${_formatNumber(originalPrice.round())}',
-                                    style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8), decoration: TextDecoration.lineThrough)),
-                                  const SizedBox(width: 4),
-                                  Text('$discountPercent% OFF',
-                                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF16A34A))),
-                                ],
-                                const Spacer(),
-                                if (!widget.isDesktop)
-                                  GestureDetector(
-                                    onTap: () => widget.onAddToCart(product, selectedVar),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(5),
-                                      decoration: BoxDecoration(
-                                        color: widget.theme.colorScheme.primary,
+                                      shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: const Icon(Icons.add_shopping_cart_rounded, size: 14, color: Colors.white),
+                                      elevation: 1,
+                                    ),
+                                    child: const Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.shopping_cart_outlined,
+                                          size: 12,
+                                          color: Colors.white,
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'ADD TO CART',
+                                          style: TextStyle(
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              SizedBox(
+                                width: 40,
+                                height: 30,
+                                child: OutlinedButton(
+                                  onPressed: () => widget.onTap(productForNav),
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(
+                                      color: widget.theme.colorScheme.primary,
+                                      width: 1.5,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.visibility_outlined,
+                                    size: 14,
+                                    color: widget.theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            key: const ValueKey('pricing_row'),
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                '₹${_formatNumber(displayPrice.round())}',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (hasDiscount) ...[
+                                const SizedBox(width: 4),
+                                Text(
+                                  '₹${_formatNumber(originalPrice.round())}',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: Color(0xFF94A3B8),
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '$discountPercent% OFF',
+                                  style: const TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF16A34A),
+                                  ),
+                                ),
                               ],
-                            ),
-                    ),
-                  ],
-                ),
+                              const Spacer(),
+                              if (!widget.isDesktop)
+                                GestureDetector(
+                                  onTap: () =>
+                                      widget.onAddToCart(product, selectedVar),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: widget.theme.colorScheme.primary,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Icon(
+                                      Icons.add_shopping_cart_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
               ),
-            ],
+            ),
+          ],
         ),
       ),
     );
@@ -3966,16 +5674,28 @@ class _BestSellerProductCardState extends State<BestSellerProductCard> {
               margin: const EdgeInsets.only(right: 6),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: isSelected ? widget.theme.colorScheme.primary.withOpacity(0.12) : Colors.white,
+                color: isSelected
+                    ? widget.theme.colorScheme.primary.withOpacity(0.12)
+                    : Colors.white,
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: isSelected ? widget.theme.colorScheme.primary : Colors.grey.shade300, width: 1),
+                border: Border.all(
+                  color: isSelected
+                      ? widget.theme.colorScheme.primary
+                      : Colors.grey.shade300,
+                  width: 1,
+                ),
               ),
               child: Center(
-                child: Text(label, style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected ? widget.theme.colorScheme.primary : const Color(0xFF475569),
-                )),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected
+                        ? widget.theme.colorScheme.primary
+                        : const Color(0xFF475569),
+                  ),
+                ),
               ),
             ),
           );
@@ -4004,11 +5724,14 @@ class _BestSellerProductCardState extends State<BestSellerProductCard> {
               border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
             ),
             child: Center(
-              child: Text(label, style: const TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF475569),
-              )),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF475569),
+                ),
+              ),
             ),
           );
         },

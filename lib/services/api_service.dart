@@ -7,7 +7,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://agsdemo.in/singlemartapi/public/api';
+  // Keep this URL without a trailing slash because endpoint paths below
+  // already begin with '/'. A trailing slash would request paths such as
+  // `/api//app-check-status`, which some servers handle as a different route.
+  static const String baseUrl = 'http://singlemart.in/crmapi/public/api';
 
   /// Helper to generate a UUID v4 string
   static String _generateUuidV4() {
